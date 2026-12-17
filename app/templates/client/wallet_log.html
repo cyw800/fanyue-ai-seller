@@ -1,0 +1,38 @@
+{% extends "client/base.html" %}
+{% block title %}钱包流水{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>💰 钱包流水</h1>
+    <p class="muted">账户余额的每笔变动明细（充值、算力消耗、退款等）。</p>
+  </div>
+</div>
+<table class="table">
+    <thead>
+        <tr>
+            <th>类型</th>
+            <th>金额</th>
+            <th>余额</th>
+            <th>关联订单</th>
+            <th>备注</th>
+            <th>时间</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for l in logs %}
+        <tr>
+            <td><span class="tag tag-{{ l.type }}">{{ l.type }}</span></td>
+            <td class="money {% if l.amount_cents > 0 %}income{% else %}expense{% endif %}">
+                {{ "+" if l.amount_cents > 0 else "" }}{{ "%.2f"|format(l.amount_cents / 100) }}
+            </td>
+            <td>¥ {{ "%.2f"|format(l.balance_after_cents / 100) }}</td>
+            <td><code>{{ l.ref_order_id or '—' }}</code></td>
+            <td class="muted">{{ l.note or '—' }}</td>
+            <td class="muted">{{ l.created_at|localtime("%m-%d %H:%M:%S") }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="muted center">暂无流水</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

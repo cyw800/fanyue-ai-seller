@@ -1,0 +1,70 @@
+{% extends "client/base.html" %}
+{% block title %}更新日志{% endblock %}
+{% block crumb %}更新日志{% endblock %}
+{% block content %}
+<style>
+.cl-wrap { max-width: 900px; margin: 0 auto; }
+.cl-head { margin-bottom: 20px; }
+.cl-head h1 { font-size: 22px; margin: 0; }
+.cl-head .cl-sub { color: #94a3b8; font-size: 13px; margin-top: 4px; }
+
+.cl-item {
+  background: #fff; border: 1px solid #e2e8f0; border-radius: 14px;
+  padding: 22px 26px; margin-bottom: 16px;
+  position: relative;
+}
+.cl-item.pinned { border-color: #fbbf24; background: linear-gradient(180deg, #fffbeb 0%, #fff 40%); }
+.cl-item .cl-pin {
+  position: absolute; top: -8px; left: 20px;
+  background: #fbbf24; color: #92400e; padding: 2px 10px; border-radius: 10px;
+  font-size: 11px; font-weight: 700;
+}
+.cl-meta {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+  color: #94a3b8; font-size: 12px;
+}
+.cl-version { background: #ff6b35; color: #fff; padding: 2px 8px; border-radius: 4px; font-weight: 600; font-size: 12px; }
+.cl-cat { padding: 2px 8px; border-radius: 4px; font-size: 11px; color: #fff; }
+.cl-cat-release { background: #10b981; }
+.cl-cat-fix { background: #f59e0b; }
+.cl-cat-breaking { background: #ef4444; }
+.cl-item h3 { margin: 0 0 12px 0; color: #1e293b; font-size: 18px; }
+.cl-content { color: #475569; font-size: 14px; line-height: 1.8; }
+.cl-content h1, .cl-content h2, .cl-content h3 { color: #1e293b; margin: 16px 0 8px 0; font-size: 16px; }
+.cl-content p { margin: 0 0 10px 0; }
+.cl-content ul { padding-left: 22px; margin: 6px 0 12px 0; }
+.cl-content li { margin-bottom: 4px; }
+.cl-content blockquote { border-left: 3px solid #cbd5e1; padding-left: 12px; color: #64748b; margin: 8px 0; }
+.cl-content pre { background: #f1f5f9; padding: 10px 14px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
+.cl-content code { background: #f1f5f9; padding: 1px 5px; border-radius: 3px; font-size: 12px; color: #be185d; }
+
+.cl-empty { text-align: center; padding: 40px 20px; color: #94a3b8; background: #fff;
+            border: 1px dashed #cbd5e1; border-radius: 14px; }
+</style>
+
+<div class="cl-wrap">
+  <div class="cl-head">
+    <h1>📋 系统更新日志</h1>
+    <div class="cl-sub">凡越 AI 直播卖货机器人迭代记录。功能上线、问题修复一览。</div>
+  </div>
+
+  {% if items %}
+    {% for it in items %}
+    <div class="cl-item {% if it.is_pinned %}pinned{% endif %}">
+      {% if it.is_pinned %}<span class="cl-pin">📌 置顶</span>{% endif %}
+      <div class="cl-meta">
+        <span class="cl-version">{{ it.version }}</span>
+        <span class="cl-cat cl-cat-{{ it.category }}">{{ {'release':'新功能','fix':'问题修复','breaking':'重要变更'}.get(it.category, it.category) }}</span>
+        <span style="margin-left:auto;">{{ it.released_at|localtime("%Y-%m-%d %H:%M") }}</span>
+      </div>
+      <h3>{{ it.title }}</h3>
+      <div class="cl-content">
+        {{ it.content|markdown|safe }}
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+    <div class="cl-empty">📭 暂无更新日志</div>
+  {% endif %}
+</div>
+{% endblock %}

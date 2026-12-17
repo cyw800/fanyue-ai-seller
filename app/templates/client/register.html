@@ -1,0 +1,30 @@
+{% extends "client/base.html" %}
+{% block title %}{{ (agent.name ~ ' · ') if agent else '' }}注册{% endblock %}
+{% block content %}
+<div class="login-card">
+    <h1>{{ agent.name if agent else '注册账号' }}</h1>
+    {% if agent %}
+    <p class="hint" style="margin:-6px 0 14px;">专属客户注册通道</p>
+    {% endif %}
+    {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+    <form method="post">
+        <label>手机号
+            <input type="tel" name="phone" value="{{ phone or '' }}" required pattern="[0-9]{11}" placeholder="11 位手机号">
+        </label>
+        <label>昵称（选填）
+            <input type="text" name="nickname" value="{{ nickname or '' }}" maxlength="64">
+        </label>
+        <label>邮箱（找回密码用，必填）
+            <input type="email" name="email" value="{{ email or '' }}" required placeholder="example@qq.com">
+        </label>
+        <label>密码
+            <input type="password" name="password" required minlength="6" placeholder="至少 6 位">
+        </label>
+        <label>确认密码
+            <input type="password" name="password2" required minlength="6">
+        </label>
+        <button type="submit" class="btn btn-primary btn-block">注册</button>
+        <p class="hint">已有账号？<a href="{{ login_url or '/client/login' }}">立即登录</a></p>
+    </form>
+</div>
+{% endblock %}

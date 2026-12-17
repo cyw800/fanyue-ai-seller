@@ -1,0 +1,95 @@
+{% extends "admin/base.html" %}
+{% block title %}直播对话{% endblock %}
+{% block content %}
+<h1>📺 直播对话记录</h1>
+<p class="muted">查看所有设备在抖音直播间的 AI 回答记录。每行包含弹幕（客户问题）和 AI 回复（自动语音播出）。</p>
+
+<form method="get" class="filter-bar">
+    <label>设备 ID
+        <input type="text" name="device_id" value="{{ device_id_filter or '' }}" placeholder="如 1">
+    </label>
+    <label>room_id
+        <input type="text" name="room_id" value="{{ room_id_filter or '' }}" placeholder="抖音 room_id">
+    </label>
+    <button type="submit" class="btn">查询</button>
+    <a href="/cyw800/live-sessions" class="btn btn-secondary">重置</a>
+</form>
+
+<h2>活跃直播会话 ({{ active_rows|length }})</h2>
+{% if active_rows %}
+<table class="table">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>设备</th>
+            <th>客户</th>
+            <th>直播间</th>
+            <th>room_id</th>
+            <th>开始时间</th>
+            <th>最近活动</th>
+            <th>弹幕</th>
+            <th>回复</th>
+            <th>扣费</th>
+            <th>详情</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for r in active_rows %}
+        {% set s = r.session %}
+        <tr>
+            <td>{{ s.id }}</td>
+            <td><code>{{ r.device_id }}</code></td>
+            <td>{{ r.customer_phone }}</td>
+            <td class="muted"><a href="{{ s.live_url }}" target="_blank">查看</a></td>
+            <td><code>{{ s.room_id }}</code></td>
+            <td class="muted">{{ s.started_at.strftime('%m-%d %H:%M:%S') }}</td>
+            <td class="muted">{{ s.last_active_at.strftime('%m-%d %H:%M:%S') }}</td>
+            <td>{{ s.barrage_count }}</td>
+            <td>{{ s.reply_count }}</td>
+            <td class="money">¥ {{ "%.2f"|format(s.total_amount_cents / 100) }}</td>
+            <td><a href="/cyw800/live-sessions/{{ s.id }}">查看消息</a></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">暂无活跃直播会话</p>
+{% endif %}
+
+<h2>历史直播会话 ({{ closed_rows|length }})</h2>
+{% if closed_rows %}
+<table class="table">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>设备</th>
+            <th>客户</th>
+            <th>room_id</th>
+            <th>开始</th>
+            <th>结束</th>
+            <th>弹幕/回复</th>
+            <th>扣费</th>
+            <th>详情</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for r in closed_rows %}
+        {% set s = r.session %}
+        <tr>
+            <td>{{ s.id }}</td>
+            <td><code>{{ r.device_id }}</code></td>
+            <td>{{ r.customer_phone }}</td>
+            <td><code>{{ s.room_id }}</code></td>
+            <td class="muted">{{ s.started_at.strftime('%m-%d %H:%M') }}</td>
+            <td class="muted">{{ s.closed_at.strftime('%m-%d %H:%M') if s.closed_at else '—' }}</td>
+            <td>{{ s.barrage_count }} / {{ s.reply_count }}</td>
+            <td class="money">¥ {{ "%.2f"|format(s.total_amount_cents / 100) }}</td>
+            <td><a href="/cyw800/live-sessions/{{ s.id }}">查看消息</a></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">暂无历史直播会话</p>
+{% endif %}
+{% endblock %}

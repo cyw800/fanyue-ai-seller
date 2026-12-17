@@ -1,0 +1,84 @@
+{% extends "admin/base.html" %}
+{% block title %}我的设备{% endblock %}
+{% block page_title %}设备管理{% endblock %}
+
+{% block head %}
+<style>
+  .fbar { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; align-items:center; }
+  .fbar input, .fbar select { max-width:220px; margin:0; }
+  .code { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12.5px;
+          background:#f1f5f9; padding:2px 6px; border-radius:4px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<form class="fbar" method="get" action="/agent/devices">
+  <input type="text" name="q" value="{{ q }}" placeholder="搜 device_id 或 MAC">
+  <select name="status_f">
+    <option value="">全部状态</option>
+    <option value="pending" {% if status_f == 'pending' %}selected{% endif %}>待激活</option>
+    <option value="active" {% if status_f == 'active' %}selected{% endif %}>待绑定</option>
+    <option value="bound" {% if status_f == 'bound' %}selected{% endif %}>已绑定</option>
+    <option value="frozen" {% if status_f == 'frozen' %}selected{% endif %}>已停用</option>
+  </select>
+  <button class="btn btn-primary btn-sm" type="submit">筛选</button>
+  {% if q or status_f %}<a href="/agent/devices" class="btn btn-ghost btn-sm">清空</a>{% endif %}
+</form>
+
+<div class="card">
+  <div class="card-title">设备列表（{{ devices|length }}）</div>
+
+  {% if devices %}
+  <div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>device_id</th><th>MAC</th><th>型号</th><th>固件</th>
+        <th>归属客户</th><th>状态</th><th>直播</th><th>最近在线</th><th>绑定时间</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for d in devices %}
+      <tr>
+        <td><span class="code">{{ d.device_id }}</span></td>
+        <td><span class="code">{{ d.mac or '—' }}</span></td>
+        <td>{{ d.hardware_model or '—' }}</td>
+        <td>{{ d.firmware_version or '—' }}</td>
+        <td>
+          {% if d.customer_id and cmap.get(d.customer_id) %}
+            {% set _c = cmap[d.customer_id] %}
+            {% if 'customers' in agent_perms.modules %}
+              <a href="/agent/customers/{{ _c.id }}">{{ _c.phone }}</a>
+            {% else %}{{ _c.phone }}{% endif %}
+          {% else %}
+            <span style="color:var(--ink-3); font-size:12.5px">未绑定</span>
+          {% endif %}
+        </td>
+        <td>
+          {% if d.status == 'bound' %}<span class="tag tag-active">已绑定</span>
+          {% elif d.status == 'frozen' %}<span class="tag tag-frozen">已停用</span>
+          {% elif d.status == 'active' %}<span class="tag tag-pending">待绑定</span>
+          {% else %}<span class="tag">{{ d.status or '—' }}</span>{% endif %}
+        </td>
+        <td>
+          {% if d.live_mode == 'auto' %}<span class="tag tag-success">直播中</span>
+          {% else %}<span style="color:var(--ink-3); font-size:12.5px">未开播</span>{% endif %}
+        </td>
+        <td style="color:var(--ink-3); font-size:12.5px">
+          {{ d.last_seen_at.strftime('%m-%d %H:%M') if d.last_seen_at else '—' }}
+        </td>
+        <td style="color:var(--ink-3); font-size:12.5px">
+          {{ d.bound_at.strftime('%Y-%m-%d %H:%M') if d.bound_at else '—' }}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div style="padding:30px; text-align:center; color:var(--ink-3); font-size:13.5px">
+    你名下还没有设备。客户把设备接上电、连上网，在客户后台输入激活码后，设备就会出现在这里。
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

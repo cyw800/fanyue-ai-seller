@@ -1,0 +1,245 @@
+{% extends "admin/base.html" %}
+{% block title %}音色管理{% endblock %}
+{% block page_title %}音色管理{% endblock %}
+{% block head %}
+<style>
+    audio { height: 36px; }
+    .tier-banner {
+        display: flex; gap: 12px; margin-bottom: 18px;
+    }
+    .tier-banner .tier-pill {
+        flex: 1; padding: 14px 18px; border-radius: 12px;
+        display: flex; align-items: center; gap: 10px;
+        font-size: 14px; font-weight: 500;
+    }
+    .tier-banner .tier-pill .ico { font-size: 22px; }
+    .tier-banner .tier-pill .ttl { font-weight: 600; }
+    .tier-banner .tier-pill .sub { color: var(--muted); font-size: 12px; margin-left: auto; }
+    .tier-banner .tier-free {
+        background: linear-gradient(135deg, #e6f7ee 0%, #f0faf3 100%);
+        border: 1px solid #b9ebcc; color: #16794a;
+    }
+    .tier-banner .tier-paid {
+        background: linear-gradient(135deg, #fff4e6 0%, #fff8ef 100%);
+        border: 1px solid #ffd6a3; color: #a05411;
+    }
+    .tier-section-title {
+        display: flex; align-items: center; gap: 8px;
+        font-size: 16px; font-weight: 600; margin: 0 0 12px;
+    }
+    .tier-section-title .badge {
+        font-size: 11px; padding: 2px 8px; border-radius: 999px;
+        font-weight: 600; letter-spacing: 0.4px;
+    }
+    .tier-section-title .badge-free { background: #d6f5e1; color: #137a4a; }
+    .tier-section-title .badge-paid { background: #ffe4c2; color: #a05411; }
+    .tier-section-title .desc { color: var(--muted); font-size: 12px; font-weight: 400; }
+    .voice-card .voice-tier {
+        position: absolute; top: 8px; right: 8px;
+        font-size: 10px; padding: 2px 6px; border-radius: 999px;
+        font-weight: 600; letter-spacing: 0.4px;
+    }
+    .voice-card .voice-tier.free { background: #d6f5e1; color: #137a4a; }
+    .voice-card .voice-tier.paid { background: #ffe4c2; color: #a05411; }
+    .voice-card { position: relative; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>音色管理</h1>
+        <div class="desc">音色按模型分为「免费模型」和「收费模型」两类，点击 🔊 试听，点击「设为默认」写入当前 TTS provider。</div>
+    </div>
+</div>
+
+{% if provider %}
+<div class="card">
+    <h2 class="card-title">当前 TTS 服务</h2>
+    <div class="chip-row">
+        <span class="tag tag-active">{{ provider.name }}</span>
+        <span class="tag tag-recharge">模型 <code>{{ provider.model_name or '—' }}</code></span>
+        <span class="tag tag-pending">默认音色 <code>{{ current_voice or '未设置（用 provider 自带默认）' }}</code></span>
+    </div>
+</div>
+
+<!-- 免费/收费概览卡 -->
+<div class="tier-banner">
+    <div class="tier-pill tier-free">
+        <span class="ico">🆓</span>
+        <span>
+            <div class="ttl">免费模型</div>
+            <div class="sub" style="margin-left:0">edge-tts · {{ free_voices|length }} 个音色 · 无需 API Key</div>
+        </span>
+    </div>
+    <div class="tier-pill tier-paid">
+        <span class="ico">💎</span>
+        <span>
+            <div class="ttl">收费模型</div>
+            <div class="sub" style="margin-left:0">{{ cur_kind_label or '豆包 / OpenAI / 阿里云' }} · {{ paid_voices|length }} 个音色</div>
+        </span>
+    </div>
+</div>
+
+<!-- 模型选择（沿用旧版：SiliconFlow 类的 model:voice 音色） -->
+<div class="card">
+    <h2 class="card-title">① 选择模型（仅 SiliconFlow 等按 model 取音色）</h2>
+    <div class="chip-row">
+        <a href="/cyw800/tts-voices?model={{ provider.model_name }}" class="chip active">♪ {{ provider.model_name }}（当前服务）</a>
+        {% for mk, mv in models.items() %}
+        <a href="/cyw800/tts-voices?model={{ mk }}" class="chip">{{ mv.label }}</a>
+        {% endfor %}
+    </div>
+    <p class="hint" style="margin-top:12px;">提示：模型必须与 TTS 服务匹配。SiliconFlow 服务的模型需带完整前缀（如 FunAudioLLM/CosyVoice2-0.5B），音色写作 <code>模型:角色</code>。</p>
+</div>
+
+<!-- ② 收费模型音色（豆包等） -->
+{% if paid_voices %}
+<div class="card">
+    <div class="tier-section-title">
+        💎 ② 收费模型音色
+        <span class="badge badge-paid">收费</span>
+        <span class="desc">使用当前付费 TTS 服务（{{ cur_kind_label or provider.model_name or '付费 TTS' }}）合成，消耗账户算力。</span>
+    </div>
+    <div class="voice-grid">
+        {% for v in paid_voices %}
+        {% set full_voice = v.id %}
+        {% set is_current = (current_voice == full_voice) %}
+        <div class="voice-card {{ 'current' if is_current }}">
+            <span class="voice-tier paid">收费</span>
+            <div class="voice-name">{{ v.name }} <span class="voice-gender">{{ '♀' if v.gender == '女' else '♂' }}</span>
+                {% if v.rec %}<span class="voice-rec">推荐</span>{% endif %}</div>
+            <div class="voice-desc"><code style="font-size:11px;">{{ full_voice }}</code></div>
+            <div class="voice-tags">{{ v.tags | join(' · ') }}</div>
+            <div class="voice-actions">
+                <button class="btn btn-sm" onclick="previewVoice('{{ full_voice | urlencode }}')">🔊 试听</button>
+                <form method="post" action="/cyw800/tts-default-voice">
+                    <input type="hidden" name="voice" value="{{ full_voice }}">
+                    <button type="submit" class="btn btn-sm btn-primary" {{ 'disabled' if not is_current and cur_kind == 'edge_tts' else '' }}>{{ '✓ 默认' if is_current else '设为默认' }}</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- ③ 免费模型音色（edge-tts） -->
+{% if free_voices %}
+<div class="card">
+    <div class="tier-section-title">
+        🆓 ③ 免费模型音色
+        <span class="badge badge-free">免费</span>
+        <span class="desc">edge-tts 微软免费服务，无需 API Key 即可合成，强烈建议作为兜底默认。</span>
+    </div>
+    <div class="voice-grid">
+        {% for v in free_voices %}
+        {% set is_current = (current_voice == v.id) %}
+        <div class="voice-card {{ 'current' if is_current }}">
+            <span class="voice-tier free">免费</span>
+            <div class="voice-name">{{ v.name }} <span class="voice-gender">{{ '♀' if v.gender == '女' else '♂' }}</span></div>
+            <div class="voice-desc"><code style="font-size:11px;">{{ v.id }}</code></div>
+            <div class="voice-tags">{{ v.tags | join(' · ') }}</div>
+            <div class="voice-actions">
+                <button class="btn btn-sm" onclick="previewVoice('{{ v.id | urlencode }}')">🔊 试听</button>
+                <form method="post" action="/cyw800/tts-default-voice">
+                    <input type="hidden" name="voice" value="{{ v.id }}">
+                    <button type="submit" class="btn btn-sm btn-primary" {{ 'disabled' if not is_current and provider and provider.provider_kind != 'edge_tts' else '' }}>{{ '✓ 默认' if is_current else '设为默认' }}</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% if cur_kind and cur_kind != 'edge_tts' %}
+    <p class="hint">⚠️ 当前 provider 是「{{ cur_kind_label or cur_kind }}」，不能直接把 edge 音色设为 provider 默认（该 TTS API 不识别 edge voice）。如需使用 edge 免费音色，请到「TTS 语音合成」将 edge provider 设为启用并提高优先级。</p>
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- SiliconFlow model:voice 角色（兼容旧版） -->
+{% if current_preset %}
+<div class="card">
+    <h2 class="card-title">④ SiliconFlow / 旧版 model:voice 角色</h2>
+    <div class="voice-grid">
+        {% for vk, vlabel in current_preset.voices.items() %}
+        {% set full_voice = provider.model_name ~ ':' ~ vk %}
+        <div class="voice-card {{ 'current' if current_voice == full_voice }}">
+            <div class="voice-name">{{ vlabel }}</div>
+            <div class="voice-desc"><code style="font-size:11px;">{{ full_voice }}</code></div>
+            <div class="voice-actions">
+                <button class="btn btn-sm" onclick="previewVoice('{{ full_voice | urlencode }}')">🔊 试听</button>
+                <form method="post" action="/cyw800/tts-default-voice">
+                    <input type="hidden" name="voice" value="{{ full_voice }}">
+                    <button type="submit" class="btn btn-sm btn-primary">{{ '✓ 默认' if current_voice == full_voice else '设为默认' }}</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    <div id="preview-box" style="margin-top:16px; display:none;">
+        <audio id="preview-audio" controls></audio>
+        <span class="hint" id="preview-tip"></span>
+    </div>
+</div>
+{% endif %}
+
+<!-- 旧版 edge 兜底（如当前不是 edge_tts） -->
+{% if cur_kind_needs_fallback is defined and cur_kind_needs_fallback %}
+<div class="card">
+    <h2 class="card-title">免费音色（edge-tts 兜底，无需 API Key，任何服务可用）</h2>
+    <div class="voice-grid">
+        {% for vk, vlabel in edge_voices.items() %}
+        <div class="voice-card {{ 'current' if current_voice == vk }}">
+            <div class="voice-name">{{ vlabel }}</div>
+            <div class="voice-desc"><code style="font-size:11px;">{{ vk }}</code></div>
+            <div class="voice-actions">
+                <button class="btn btn-sm" onclick="previewVoice('{{ vk | urlencode }}')">🔊 试听</button>
+                <form method="post" action="/cyw800/tts-default-voice">
+                    <input type="hidden" name="voice" value="{{ vk }}">
+                    <button type="submit" class="btn btn-sm btn-primary">{{ '✓ 默认' if current_voice == vk else '设为默认' }}</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- 设备占用 -->
+{% if devices_using %}
+<div class="card">
+    <h2 class="card-title">设备自定义音色占用</h2>
+    <table class="table" style="box-shadow:none; border:1px solid var(--line); border-radius:10px;">
+        <thead><tr><th>音色</th><th>设备 ID</th></tr></thead>
+        <tbody>
+        {% for voice, dids in devices_using.items() %}
+        <tr><td><code>{{ voice }}</code></td><td>{% for d in dids %}#{{ d }} {% endfor %}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+{% else %}
+<div class="alert alert-info">还没有启用的 TTS 服务，请先到「TTS 语音合成」添加并启用一个 provider。</div>
+{% endif %}
+
+<script>
+function previewVoice(voice) {
+    var box = document.getElementById('preview-box');
+    var audio = document.getElementById('preview-audio');
+    var tip = document.getElementById('preview-tip');
+    if (box) { box.style.display = 'block'; tip.textContent = '正在合成试听语音…'; }
+    var src = '/cyw800/tts-preview?voice=' + voice + '&t=' + Date.now();
+    if (audio) {
+        audio.src = src;
+        audio.play().catch(function(){});
+        audio.onloadedmetadata = function(){ tip.textContent = '试听播放中'; };
+        audio.onerror = function(){ tip.textContent = '合成失败：该音色可能不被当前 TTS 服务支持'; };
+    } else {
+        // 没有 preview-box（无 SiliconFlow 角色卡）时直接用一次性 audio
+        var a = new Audio(src);
+        a.play().catch(function(){});
+    }
+}
+</script>
+{% endblock %}

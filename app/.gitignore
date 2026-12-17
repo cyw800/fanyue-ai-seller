@@ -1,0 +1,31 @@
+# 临时
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+.venv/
+venv/
+env/
+
+# 编辑器
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# 数据 & 日志（保留目录，不上传内容）
+data/*.db
+data/*.db-shm
+data/*.db-wal
+logs/*.log
+
+# 密钥
+.env
+*.pem
+*.key
+
+# 烧录工具产物
+*.bin
+*.hex

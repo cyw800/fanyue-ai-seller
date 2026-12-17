@@ -1,0 +1,52 @@
+{% extends "admin/base.html" %}
+{% block title %}服务健康{% endblock %}
+{% block page_title %}服务健康{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>服务健康</h1>
+        <div class="desc">对所有已启用 AI 服务实时 ping 检测（刷新页面重新检测）</div>
+    </div>
+</div>
+
+<div class="table-wrap">
+<table class="table">
+    <thead>
+        <tr>
+            <th>类型</th>
+            <th>名称</th>
+            <th>状态</th>
+            <th>延迟 (ms)</th>
+            <th>检查时间</th>
+            <th>错误信息</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for r in results %}
+        <tr>
+            <td><span class="tag tag-recharge">{{ r.provider_type|upper }}</span></td>
+            <td><code>{{ r.provider_name }}</code></td>
+            <td>
+                {% if r.ok %}
+                    <span class="tag tag-success">✓ 正常</span>
+                {% else %}
+                    <span class="tag tag-failed">✗ 异常</span>
+                {% endif %}
+            </td>
+            <td>{{ r.latency_ms }}</td>
+            <td class="muted">{{ r.checked_at.strftime("%H:%M:%S") }}</td>
+            <td>
+                {% if r.error %}
+                    <code style="color: var(--danger); font-size: 12px;">{{ r.error }}</code>
+                {% else %}
+                    <span class="muted">—</span>
+                {% endif %}
+            </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="muted center">暂无启用的 AI 服务</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+{% endblock %}

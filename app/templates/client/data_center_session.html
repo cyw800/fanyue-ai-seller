@@ -1,0 +1,76 @@
+{% extends "client/base.html" %}
+{% block title %}直播消息流{% endblock %}
+{% block content %}
+<style>
+/* ===== 单场直播消息流明细（复用开播台消息流视觉） ===== */
+.dcs-head { display:flex; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+.dcs-back { text-decoration:none; }
+.dcs-title { font-size:18px; font-weight:800; color:var(--text, #1f2937); }
+.dcs-meta { font-size:12.5px; color:var(--text-2, #6b7280); margin-top:4px; line-height:1.7; }
+.dcs-stats { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+.dcs-stat { text-align:center; padding:7px 12px; border:1px solid var(--line, #e5e7eb); border-radius:10px; background:#fafbfc; }
+.dcs-stat-num { font-size:16px; font-weight:800; color:var(--text, #1f2937); font-variant-numeric:tabular-nums; }
+.dcs-stat-lbl { font-size:11px; color:var(--text-3, #9ca3af); }
+
+.dcs-stream { height:60vh; min-height:360px; overflow-y:auto; padding:8px 16px;
+  border:1px solid var(--line, #e5e7eb); border-radius:14px; background:#fbfcfd; }
+.bc-msg { display:flex; gap:10px; padding:9px 2px; border-bottom:1px solid #eef1f5; align-items:flex-start; }
+.bc-msg:last-child { border-bottom:0; }
+.bc-msg-av { flex:none; width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:14px; margin-top:1px; }
+.bc-msg-main { flex:1; min-width:0; }
+.bc-msg-top { display:flex; align-items:baseline; gap:8px; }
+.bc-msg-nick { font-size:13px; font-weight:700; color:var(--text, #1f2937); }
+.bc-msg-time { margin-left:auto; font-size:11px; color:var(--text-3, #9ca3af); flex:none; white-space:nowrap; }
+.bc-msg-body { margin-top:3px; font-size:13px; color:var(--text, #1f2937); line-height:1.5; word-break:break-word; white-space:pre-wrap; }
+.bc-tag { display:inline-block; flex:none; font-size:10px; font-weight:700; padding:1px 6px; border-radius:4px; }
+.bc-tag.gift{background:#fff6e5;color:#d97706}.bc-tag.follow{background:#e7f6ef;color:#059669}
+.bc-tag.enter{background:#e7eefb;color:#2563eb}.bc-tag.like{background:#fbe7f6;color:#db2777}
+.bc-tag.system{background:#eef2ff;color:#4f46e5}.bc-tag.director{background:#ffe6da;color:#e8541f}
+.bc-tag.reply{background:#e7f6ef;color:#059669}.bc-tag.barrage{background:#eef1f5;color:#4b5563}
+.bc-tag.error{background:#fdecec;color:#dc2626}
+.bc-ai-bubble { margin-top:6px; padding:6px 10px; background:var(--primary-light, #fff0e6); color:var(--primary-dark, #e8541f); border-radius:8px; font-size:12.5px; line-height:1.5; white-space:pre-wrap; word-break:break-word; }
+.bc-gift-n { margin-left:6px; font-size:12px; font-weight:700; color:#d97706; white-space:nowrap; }
+.dcs-empty { padding:52px 0; text-align:center; color:var(--text-3, #9ca3af); font-size:13px; }
+</style>
+
+<div class="dcs-head">
+    <div>
+        <h1 class="dcs-title"><a class="dcs-back" href="/client/data-center" title="返回数据中心">←</a> 📄 直播消息流</h1>
+        <div class="dcs-meta">
+            设备 <code>{{ dev.device_id if dev else '#' ~ sess.device_id }}</code>
+            {% if sess.room_id %} · 房间号 {{ sess.room_id }}{% endif %}
+            · 开始 {{ sess.started_at.strftime('%Y-%m-%d %H:%M:%S') if sess.started_at else '-' }}
+            {% if sess.closed_at %} · 结束 {{ sess.closed_at.strftime('%H:%M:%S') }}
+            {% else %} · <b style="color:#ea580c">直播中</b>{% endif %}
+            {% if sess.live_url %} · <a href="{{ sess.live_url }}" target="_blank" rel="noopener">打开原直播地址 ↗</a>{% endif %}
+        </div>
+    </div>
+    <div class="dcs-stats">
+        <div class="dcs-stat"><div class="dcs-stat-num">{{ dur_text }}</div><div class="dcs-stat-lbl">时长</div></div>
+        <div class="dcs-stat"><div class="dcs-stat-num">{{ sess.barrage_count or 0 }}</div><div class="dcs-stat-lbl">弹幕</div></div>
+        <div class="dcs-stat"><div class="dcs-stat-num">{{ sess.reply_count or 0 }}</div><div class="dcs-stat-lbl">AI 回复</div></div>
+    </div>
+</div>
+
+<div class="dcs-stream" id="dcsStream">
+    {% if msgs %}
+    {% for m in msgs %}
+    {% set tm = type_meta.get(m.msg_type, ('消息', '💬', '#eef1f5')) %}
+    <div class="bc-msg">
+        <div class="bc-msg-av" style="background: {{ tm[2] }}">{{ tm[1] }}</div>
+        <div class="bc-msg-main">
+            <div class="bc-msg-top">
+                <span class="bc-tag {{ m.msg_type }}">{{ tm[0] }}</span>
+                <span class="bc-msg-nick">{{ m.user_nick if m.user_nick else (('主播' if m.msg_type=='director' else '系统') if m.direction=='log' else '匿名') }}</span>
+                <span class="bc-msg-time">{{ m.created_at.strftime('%H:%M:%S') if m.created_at else '' }}</span>
+            </div>
+            <div class="bc-msg-body">{{ m.content or '' }}{% if m.msg_type=='gift' and m.gift_count %}<span class="bc-gift-n">🎁 ×{{ m.gift_count }}</span>{% endif %}</div>
+            {% if m.error %}<div style="margin-top:4px;font-size:12px;color:#dc2626">⚠ {{ m.error }}</div>{% endif %}
+        </div>
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="dcs-empty">本场暂无消息记录</div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,172 @@
+{% extends "client/base.html" %}
+{% block title %}直播间管理{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>🏠 直播间管理</h1>
+        <p class="muted">把常用的抖音直播间存进来，直播时直接选房间就行。</p>
+    </div>
+    <button class="btn btn-primary" onclick="showRoomForm()">＋ 添加直播间</button>
+</div>
+
+<div id="roomMsg"></div>
+
+<!-- 新增 / 编辑表单（默认隐藏） -->
+<div class="panel room-form-panel" id="roomFormPanel" hidden>
+    <h2 id="roomFormTitle">添加直播间</h2>
+    <form class="form form-grid" onsubmit="return saveRoom(event)">
+        <input type="hidden" name="rid" id="rid">
+        <label>直播平台
+            <select name="platform" id="platform">
+                <option value="douyin">🎵 抖音（可用）</option>
+                <option value="kuaishou" disabled>🎬 快手（即将开放）</option>
+                <option value="wechat" disabled>📹 视频号（即将开放）</option>
+            </select>
+        </label>
+        <label>直播间名称（0/30）
+            <input type="text" name="room_name" id="room_name" maxlength="30"
+                   placeholder="如：新疆特产旗舰店" required>
+        </label>
+        <label>房间号
+            <input type="text" name="room_number" id="room_number" inputmode="numeric"
+                   placeholder="纯数字，如 735123456789" required>
+            <small class="muted">填纯数字房间号即可（抖音直播间链接里的那串数字），不用填完整 URL。</small>
+        </label>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">保存直播间</button>
+            <button type="button" class="btn" onclick="hideRoomForm()">取消</button>
+        </div>
+    </form>
+</div>
+
+{% if room_rows %}
+<div class="rooms-grid">
+    {% for r in room_rows %}
+    <div class="room-card" id="room-{{ r.id }}"
+         data-rid="{{ r.id }}" data-platform="{{ r.platform }}"
+         data-name="{{ r.room_name }}" data-number="{{ r.room_number }}"
+         data-action="edit" title="点击编辑直播间">
+        <div class="room-card-head">
+            <span class="room-platform">🎵</span>
+            <div class="room-title">
+                <span class="room-name">{{ r.room_name }}</span>
+                <span class="tag tag-b">{{ r.platform_name }}</span>
+            </div>
+        </div>
+        <div class="room-body">
+            <div class="room-number">
+                房间号：<span>{{ r.room_number }}</span>
+            </div>
+            {% if r.room_url %}
+            <a class="room-link" href="{{ r.room_url }}" target="_blank" rel="noopener">🔗 {{ r.room_url.replace('https://', '') }}</a>
+            {% else %}
+            <div class="muted">该平台暂不支持跳转</div>
+            {% endif %}
+        </div>
+        <div class="room-card-foot">
+            {% if r.room_url %}
+            <a class="btn btn-sm" href="{{ r.room_url }}" target="_blank" rel="noopener">访问</a>
+            {% endif %}
+            <button class="btn btn-sm" data-action="edit">编辑</button>
+            <button class="btn btn-sm btn-danger" data-action="del">删除</button>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="panel">
+    <div class="empty-tip">
+        <p class="big">还没有直播间</p>
+        <p class="muted">点击右上角「＋ 添加直播间」，把常用的抖音房间号存进来，直播时就能直接选房间了。</p>
+    </div>
+</div>
+{% endif %}
+
+<script>
+// 事件委托：卡片/编辑/删除均通过 data-action 触发，彻底规避房间名含引号等
+// 特殊字符时内联 onclick 属性被截断导致按钮失效的问题。
+(function () {
+    var grid = document.querySelector('.rooms-grid');
+    if (!grid) return;
+    grid.addEventListener('click', function (e) {
+        var el = e.target;
+        if (el && el.tagName === 'A') return;           // 访问链接交给浏览器
+        var node = el && el.closest ? el.closest('[data-action]') : null;
+        if (!node) return;
+        var card = node.closest ? node.closest('.room-card') : null;
+        if (!card) return;
+        var rid = card.getAttribute('data-rid');
+        var action = node.getAttribute('data-action');
+        if (action === 'del') {
+            delRoom(rid, card.getAttribute('data-name'));
+        } else {
+            editRoom(rid, card.getAttribute('data-platform'),
+                     card.getAttribute('data-name'),
+                     card.getAttribute('data-number'));
+        }
+    });
+})();
+
+function showMsg(ok, text) {
+    var el = document.getElementById('roomMsg');
+    el.className = 'alert ' + (ok ? 'alert-success' : 'alert-danger');
+    el.textContent = text;
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    setTimeout(function () { el.textContent = ''; }, 5000);
+}
+
+function showRoomForm() {
+    document.getElementById('roomFormTitle').textContent = '添加直播间';
+    document.getElementById('rid').value = '';
+    document.getElementById('room_name').value = '';
+    document.getElementById('room_number').value = '';
+    document.getElementById('platform').value = 'douyin';
+    document.getElementById('roomFormPanel').hidden = false;
+    document.getElementById('roomFormPanel').scrollIntoView({ behavior: 'smooth' });
+}
+function hideRoomForm() { document.getElementById('roomFormPanel').hidden = true; }
+
+function editRoom(rid, platform, name, number) {
+    document.getElementById('roomFormTitle').textContent = '编辑直播间';
+    document.getElementById('rid').value = rid;
+    document.getElementById('platform').value = platform;
+    document.getElementById('room_name').value = name;
+    document.getElementById('room_number').value = number;
+    document.getElementById('roomFormPanel').hidden = false;
+    document.getElementById('roomFormPanel').scrollIntoView({ behavior: 'smooth' });
+}
+
+function saveRoom(e) {
+    e.preventDefault();
+    var rid = document.getElementById('rid').value;
+    var url = rid ? '/client/rooms/' + rid + '/update' : '/client/rooms/new';
+    var fd = new FormData();
+    fd.append('platform', document.getElementById('platform').value);
+    fd.append('room_name', document.getElementById('room_name').value);
+    fd.append('room_number', document.getElementById('room_number').value);
+    fetch(url, { method: 'POST', body: fd })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+            if (res.ok && res.j.ok) {
+                showMsg(true, rid ? '直播间已更新' : '直播间已添加');
+                setTimeout(function () { location.reload(); }, 800);
+            } else {
+                showMsg(false, res.j.error || '保存失败');
+            }
+        })
+        .catch(function () { showMsg(false, '网络异常，请重试'); });
+    return false;
+}
+
+function delRoom(rid, name) {
+    if (!confirm('确定删除直播间「' + name + '」？删除后不可恢复。')) return;
+    fetch('/client/rooms/' + rid + '/delete', { method: 'POST' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            showMsg(j.ok, j.ok ? '直播间已删除' : (j.error || '删除失败'));
+            if (j.ok) setTimeout(function () { location.reload(); }, 800);
+        })
+        .catch(function () { showMsg(false, '网络异常，请重试'); });
+}
+</script>
+{% endblock %}

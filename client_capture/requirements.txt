@@ -1,0 +1,6 @@
+# 凡越AI卖货机器人 —— 抖音弹幕采集端 依赖
+# 运行 python -m pip install -r requirements.txt
+# 需 Python 3.10+
+
+requests>=2.31.0
+websocket-client>=1.6.0

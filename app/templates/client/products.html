@@ -1,0 +1,99 @@
+{% extends "client/base.html" %}
+{% block title %}商品库{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>📦 商品库</h1>
+        <p class="muted">把在「直播话术配置 · 专家模式」里调好的整套参数（智能体 + 话术配置 + 模型 + 音色）存成一个<b>商品模板</b>，方便管理、复用、归档。</p>
+    </div>
+    <a class="btn btn-primary" href="/client/speech-config">＋ 去配置并存商品</a>
+</div>
+
+<div class="sales-mode-bar" style="margin:0 0 16px">
+    <span class="sales-mode-label">💡 使用说明</span>
+    <div class="muted" style="font-size:13px;line-height:1.7">
+        一个商品 = 一个真实可售商品（如「茶叶」）。<b>商品库是独立的模板预设，完全不改动设备实时配置</b>。<br>
+        ① 在「直播话术配置 · 专家模式」调好 → 点右上角「📦 保存到商品库」；
+        ② 到本页点「✏️ 修改」进入专家模式调整该商品参数并保存 → 写回商品库。
+    </div>
+</div>
+
+<div id="pMsg"></div>
+
+{% if items %}
+<div class="rooms-grid">
+    {% for item in items %}
+    <div class="room-card p-card" id="p-{{ item.id }}" data-pid="{{ item.id }}" data-name="{{ item.product_name }}">
+        <div class="room-card-head">
+            <span class="room-platform">{{ {'retail':'🛍️','local':'📍','no_product':'💬'}.get(item.sales_mode,'📦') }}</span>
+            <div class="room-title">
+                <span class="room-name">{{ item.product_name }}</span>
+                {% if item.has_plan %}<span class="tag status-on">话术就绪</span>{% else %}<span class="tag status-off">话术待生成</span>{% endif %}
+            </div>
+        </div>
+        <div class="room-body">
+            <div class="room-number">{{ sales_mode_names.get(item.sales_mode, item.sales_mode) or '商品零售' }}<span style="font-weight:400;font-family:inherit;color:var(--text-2)"> · {{ item.product_count or 0 }} 个产品链接</span></div>
+            {% if item.role_name %}<div class="room-device muted">角色：{{ item.role_name }}</div>{% endif %}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px">
+                {% if item.has_llm %}<span class="tag status-on">🧠 模型已配</span>{% else %}<span class="tag status-off">🧠 用设备默认模型</span>{% endif %}
+                {% if item.has_voice %}<span class="tag status-on">🎤 音色已选</span>{% else %}<span class="tag status-off">🎤 用设备默认音色</span>{% endif %}
+            </div>
+            <div class="muted" style="font-size:12px;margin-top:4px">最近更新 {{ item.updated_at or '—' }}</div>
+            {% if item.note %}<div class="muted p-note">{{ item.note }}</div>{% endif %}
+        </div>
+        <div class="room-card-foot">
+            <button type="button" class="btn btn-sm btn-primary" data-act="edit">✏️ 修改</button>
+            <button type="button" class="btn btn-sm btn-danger" data-act="del">删除</button>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="panel">
+    <div class="empty-tip">
+        <p class="big">📦 商品库还是空的</p>
+        <p class="muted">去「直播话术配置」给某个设备调好一套话术，在专家模式点右上角「📦 保存到商品库」，它就会作为一个商品模板出现在这里。</p>
+        <a class="btn btn-primary" style="margin-top:14px" href="/client/speech-config">去直播话术配置</a>
+    </div>
+</div>
+{% endif %}
+
+<script>
+(function () {
+    var grid = document.querySelector('.rooms-grid');
+    if (!grid) return;
+    grid.addEventListener('click', function (e) {
+        var node = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+        if (!node) return;
+        var card = node.closest('.p-card');
+        if (!card) return;
+        var pid = card.getAttribute('data-pid');
+        var name = card.getAttribute('data-name');
+        var act = node.getAttribute('data-act');
+        if (act === 'edit') {
+            location.href = '/client/products/' + pid + '/edit';
+        } else if (act === 'del') {
+            delProduct(pid, name);
+        }
+    });
+})();
+
+function showMsg(ok, text) {
+    var el = document.getElementById('pMsg');
+    el.className = 'alert ' + (ok ? 'alert-success' : 'alert-danger');
+    el.textContent = text;
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    setTimeout(function () { el.textContent = ''; }, 5000);
+}
+function delProduct(pid, name) {
+    if (!confirm('确定删除商品模板「' + name + '」？\n删除后不可恢复，且不影响任何设备当前配置。')) return;
+    fetch('/client/products/' + pid + '/delete', { method: 'POST' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            showMsg(j.ok, j.ok ? '商品已删除' : (j.error || '删除失败'));
+            if (j.ok) setTimeout(function () { location.reload(); }, 800);
+        })
+        .catch(function () { showMsg(false, '网络异常，请重试'); });
+}
+</script>
+{% endblock %}

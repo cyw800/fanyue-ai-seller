@@ -1,0 +1,19 @@
+fastapi
+uvicorn[standard]
+jinja2
+python-multipart
+itsdangerous
+sqlalchemy
+passlib[bcrypt]
+bcrypt
+pydantic
+pydantic-settings
+python-dotenv
+httpx
+requests
+loguru
+pyjwt
+# AI 服务
+edge-tts
+opuslib
+aiohttp

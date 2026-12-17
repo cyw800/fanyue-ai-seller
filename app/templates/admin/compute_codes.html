@@ -1,0 +1,206 @@
+{% extends "admin/base.html" %}
+{% block title %}算力码管理{% endblock %}
+{% block page_title %}算力码管理{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>算力码管理</h1>
+        <div class="desc">后台生成订阅天数卡算力码，客户在「设备管理」输入码激活，账号名下设备共享有效期，到期自动停用</div>
+    </div>
+</div>
+
+{% if ok_msg %}
+<div class="alert alert-success">{{ ok_msg }}</div>
+{% endif %}
+
+<style>
+.cc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+.cc-stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.cc-stat b { display: block; font-size: 24px; color: var(--primary); }
+.cc-stat span { font-size: 12px; color: var(--ink-3); }
+.cc-form { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; }
+.cc-form h3 { margin: 0 0 12px; font-size: 15px; }
+.cc-form .cc-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.cc-form label { font-size: 12px; color: var(--ink-3); display: block; margin-bottom: 4px; }
+.cc-form input {
+  background: var(--bg); border: 1px solid var(--line); color: inherit;
+  padding: 8px 10px; border-radius: 6px; font-size: 14px;
+}
+.cc-form .days-quick { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.cc-form .dq { font-size: 12px; padding: 4px 10px; border-radius: 6px; cursor: pointer;
+  background: var(--bg); border: 1px solid var(--line); color: var(--ink-2); }
+.cc-form .dq.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.cc-delbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.tag-neutral { background: var(--bg); color: var(--ink-3); }
+.btn-xs { padding: 4px 10px; font-size: 12px; }
+</style>
+
+<!-- 生成表单 -->
+<div class="cc-form">
+    <h3>✚ 批量生成算力码</h3>
+    <form method="post" action="/cyw800/compute-codes/generate">
+        <div class="cc-row">
+            <div>
+                <label>有效天数 *</label>
+                <input type="number" name="days" id="cc-days" min="1" max="3650" required style="width:120px">
+                <div class="days-quick">
+                    <button type="button" class="dq" data-d="7">7 天</button>
+                    <button type="button" class="dq" data-d="10">10 天卡</button>
+                    <button type="button" class="dq" data-d="30">30 天(月卡)</button>
+                    <button type="button" class="dq" data-d="90">90 天(季卡)</button>
+                    <button type="button" class="dq" data-d="180">180 天</button>
+                    <button type="button" class="dq" data-d="365">365 天(年卡)</button>
+                </div>
+            </div>
+        <div>
+            <label>生成数量 *</label>
+            <input type="number" name="count" value="5" min="1" max="200" required style="width:100px">
+        </div>
+        <div>
+            <label>每天限时（小时）</label>
+            <input type="number" name="daily_hours" id="cc-daily" value="0" min="0" max="24" style="width:120px">
+            <div class="days-quick">
+                <button type="button" class="dq dh" data-h="0">不限</button>
+                <button type="button" class="dq dh" data-h="6">6 小时</button>
+                <button type="button" class="dq dh" data-h="8">8 小时</button>
+                <button type="button" class="dq dh" data-h="10">10 小时</button>
+                <button type="button" class="dq dh" data-h="12">12 小时</button>
+            </div>
+            <div class="muted" style="font-size:11px;margin-top:4px">客户激活后每天最多可播 N 小时，到点自动停播；填 0 = 不改变客户现有设置</div>
+        </div>
+        <div>
+            <label>售价（元，可选）</label>
+            <input type="number" name="price_yuan" value="" min="0" step="0.01" placeholder="如 299" style="width:120px">
+            <div class="muted" style="font-size:11px;margin-top:4px">计入利润统计收入；留空 = 暂不定价（可稍后补填）</div>
+        </div>
+        <div>
+            <label>备注（可选）</label>
+            <input type="text" name="remark" placeholder="如：客户王姐 10 天卡" style="width:200px">
+        </div>
+            <button type="submit" class="btn btn-primary">批量生成</button>
+        </div>
+    </form>
+</div>
+
+<!-- 统计 -->
+<div class="cc-grid" style="grid-template-columns: repeat(5, 1fr);">
+    <div class="cc-stat"><b>{{ stats.total }}</b><span>算力码总数</span></div>
+    <div class="cc-stat"><b>{{ stats.unused }}</b><span>未激活（可删）</span></div>
+    <div class="cc-stat"><b>{{ stats.activated }}</b><span>已激活（在用）</span></div>
+    <div class="cc-stat"><b>{{ stats.total_days }}</b><span>已售累计天数</span></div>
+    <div class="cc-stat"><b>¥ {{ "%.2f"|format(stats.revenue_cents / 100) }}</b><span>确认收入{% if stats.unpriced %}（{{ stats.unpriced }} 个未定价）{% endif %}</span></div>
+</div>
+
+<!-- 删除操作条 -->
+<div class="cc-delbar">
+    <button type="button" class="btn btn-danger btn-xs" onclick="delSelected()">🗑 删除选中（仅未激活）</button>
+    <span class="muted" style="font-size:12px">已激活的码涉及客户权益，不在此删除；勾选行首复选框后点此删除。</span>
+</div>
+
+<div class="table-wrap">
+<table class="table">
+    <thead>
+        <tr>
+            <th style="width:34px"><input type="checkbox" id="cc-all" onclick="toggleAll(this)"></th>
+            <th>ID</th>
+            <th>算力码</th>
+            <th>天数</th>
+            <th>售价(元)</th>
+            <th>每天限时</th>
+            <th>状态</th>
+            <th>激活客户</th>
+            <th>激活时间</th>
+            <th>到期时间</th>
+            <th>备注</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for r in rows %}
+        <tr>
+            <td><input type="checkbox" class="cc-cb" value="{{ r.id }}" {% if r.status != 'unused' %}disabled{% endif %}></td>
+            <td>#{{ r.id }}</td>
+            <td><code>{{ r.code }}</code></td>
+            <td>{{ r.days }} 天</td>
+            <td>
+                <form method="post" action="/cyw800/compute-codes/{{ r.id }}/price" style="display:flex;gap:4px;align-items:center">
+                    <input type="number" name="price_yuan" step="0.01" min="0"
+                           value="{{ '%.2f'|format(r.price_cents / 100) if r.price_cents else '' }}"
+                           placeholder="—" style="width:78px;padding:4px 6px;font-size:12px">
+                    <button type="submit" class="btn btn-xs">存</button>
+                </form>
+            </td>
+            <td>
+                {% if r.daily_hours %}<span class="tag tag-active">每天 {{ r.daily_hours }} 小时</span>
+                {% else %}<span class="muted">不限</span>{% endif %}
+            </td>
+            <td>
+                {% if r.status == 'unused' %}<span class="tag tag-neutral">未激活</span>
+                {% elif r.status == 'activated' %}<span class="tag tag-active">已激活</span>
+                {% else %}<span class="tag tag-frozen">已作废</span>{% endif %}
+            </td>
+            <td>{% if r.customer_phone %}<code>{{ r.customer_phone }}</code>{% else %}<span class="muted">—</span>{% endif %}</td>
+            <td class="muted">{% if r.activated_at %}{{ r.activated_at|localtime("%Y-%m-%d %H:%M") }}{% else %}—{% endif %}</td>
+            <td>
+                {% if r.status == 'activated' and r.expires_at %}
+                    {% if r.expires_at > now %}<span class="tag tag-active">{{ r.expires_at|localtime("%Y-%m-%d") }}</span>
+                    {% else %}<span class="tag tag-frozen">{{ r.expires_at|localtime("%Y-%m-%d") }}</span>{% endif %}
+                {% else %}<span class="muted">—</span>{% endif %}
+            </td>
+            <td class="muted">{{ r.remark }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="11" class="muted center">暂无算力码，用上方表单生成第一批吧</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+
+<script>
+// 天数快捷按钮
+document.querySelectorAll('.dq:not(.dh)').forEach(function (b) {
+    b.addEventListener('click', function () {
+        document.querySelectorAll('.dq:not(.dh)').forEach(function (x) { x.classList.remove('on'); });
+        b.classList.add('on');
+        var d = document.getElementById('cc-days');
+        d.value = b.getAttribute('data-d');
+    });
+});
+// 需求29：每天限时快捷按钮
+document.querySelectorAll('.dh').forEach(function (b) {
+    b.addEventListener('click', function () {
+        document.querySelectorAll('.dh').forEach(function (x) { x.classList.remove('on'); });
+        b.classList.add('on');
+        var h = document.getElementById('cc-daily');
+        h.value = b.getAttribute('data-h');
+    });
+});
+// 初始高亮「不限」
+(function () {
+    var h = document.getElementById('cc-daily');
+    if (h && h.value === '0') {
+        var b = document.querySelector('.dh[data-h="0"]');
+        if (b) b.classList.add('on');
+    }
+})();
+// 全选/批量删除（未激活行可勾）
+function toggleAll(master) {
+    document.querySelectorAll('.cc-cb').forEach(function (cb) {
+        if (!cb.disabled) cb.checked = master.checked;
+    });
+}
+function delSelected() {
+    var ids = [];
+    document.querySelectorAll('.cc-cb:checked').forEach(function (cb) { ids.push(cb.value); });
+    if (!ids.length) { alert('请先勾选要删除的未激活算力码'); return; }
+    if (!confirm('确认删除选中 ' + ids.length + ' 个未激活算力码？已激活码不受影响。')) return;
+    var fd = new FormData();
+    ids.forEach(function (id) { fd.append('code_ids', id); });
+    fetch('/cyw800/compute-codes/delete', { method: 'POST', body: fd })
+        .then(function (r) {
+            if (r.redirected) { window.location.href = r.url; }
+            else { return r.text().then(function (t) { alert('删除失败：' + t); }); }
+        })
+        .catch(function (e) { alert('网络错误：' + e); });
+}
+</script>
+{% endblock %}

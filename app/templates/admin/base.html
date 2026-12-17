@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>{% block title %}{{ APP_NAME }}{% endblock %} - 管理后台</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/css/admin.css">
+{% block head %}{% endblock %}
+</head>
+<body class="admin">
+{% if me %}
+<div class="layout">
+    <aside class="sidebar">
+        <div class="side-brand">
+            <span class="logo-dot"></span>
+            <span class="brand-name">{{ APP_NAME }}</span>
+        </div>
+        {# ---------- av102：代理后台侧栏（按 session 授权过滤，未授权不渲染）---------- #}
+        {% if is_agent_view %}
+        <nav class="side-nav">
+            {% set _groups = [] %}
+            {% for n in agent_nav %}{% if n.group not in _groups %}{% set _ = _groups.append(n.group) %}{% endif %}{% endfor %}
+            {% for g in _groups %}
+            <div class="nav-group">
+                <div class="nav-group-title">{{ g }}</div>
+                {% for n in agent_nav if n.group == g %}
+                <a href="{{ n.url }}" class="side-link"><span class="ico">{{ n.icon }}</span>{{ n.label }}</a>
+                {% endfor %}
+            </div>
+            {% endfor %}
+            <div class="nav-group">
+                <div class="nav-group-title">账户</div>
+                <a href="/agent/account" class="side-link"><span class="ico">⚙</span>账户与安全</a>
+            </div>
+        </nav>
+        {% else %}
+        <nav class="side-nav">
+            <div class="nav-group">
+                <div class="nav-group-title">运营</div>
+                <a href="/cyw800/" class="side-link"><span class="ico">◈</span>概览</a>
+                <a href="/cyw800/devices" class="side-link"><span class="ico">⌘</span>设备管理</a>
+                <a href="/cyw800/firmware" class="side-link"><span class="ico">⚡</span>固件烧录</a>
+                <a href="/cyw800/customers" class="side-link"><span class="ico">☰</span>客户管理</a>
+                <a href="/cyw800/announcements" class="side-link"><span class="ico">✉</span>公告管理</a>
+            </div>
+            {% if me.role == 'super' %}
+            <div class="nav-group">
+                <div class="nav-group-title">代理</div>
+                <a href="/cyw800/agents" class="side-link"><span class="ico">⛭</span>代理管理</a>
+            </div>
+            {% endif %}
+            <div class="nav-group">
+                <div class="nav-group-title">财务</div>
+                <a href="/cyw800/compute-codes" class="side-link"><span class="ico">⌛</span>算力码管理</a>
+                <a href="/cyw800/profit" class="side-link"><span class="ico">¥</span>利润统计</a>
+            </div>
+            <div class="nav-group">
+                <div class="nav-group-title">AI 服务</div>
+                <a href="/cyw800/tts-voices" class="side-link"><span class="ico">♫</span>音色管理</a>
+                <a href="/cyw800/llm-providers" class="side-link"><span class="ico">✦</span>LLM 模型</a>
+                <a href="/cyw800/stt-providers" class="side-link"><span class="ico">≋</span>STT 语音识别</a>
+                <a href="/cyw800/tts-providers" class="side-link"><span class="ico">♪</span>TTS 语音合成</a>
+                <a href="/cyw800/health" class="side-link"><span class="ico">✚</span>服务健康</a>
+                <a href="/cyw800/changelog" class="side-link"><span class="ico">✎</span>更新日志</a>
+            </div>
+        </nav>
+        {% endif %}
+        <div class="side-foot">
+            <div class="side-user">
+                <span class="avatar">{{ (me.name or me.username or '?')[:1]|upper }}</span>
+                <span class="side-user-info">
+                    <b>{{ me.name or me.username }}</b>
+                    <i>{% if is_agent_view %}代理商{% else %}{{ '超级管理员' if me.role == 'super' else '管理员' }}{% endif %}</i>
+                </span>
+            </div>
+            <a href="{{ '/agent/logout' if is_agent_view else '/cyw800/logout' }}" class="side-logout">退出登录</a>
+        </div>
+    </aside>
+    <div class="main-area">
+        <header class="topbar">
+            <div class="topbar-title">{% block page_title %}{% endblock %}</div>
+            <div class="topbar-right">
+                <span class="topbar-version">v{{ APP_VERSION }}</span>
+                <a href="/" target="_blank" class="btn btn-ghost btn-sm">前台首页</a>
+            </div>
+        </header>
+        <main class="content">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</div>
+{% else %}
+<div class="login-wrap">
+    {% block login_content %}{% endblock %}
+</div>
+{% endif %}
+</body>
+</html>

@@ -1,0 +1,68 @@
+{% extends "admin/base.html" %}
+{% block title %}消费统计{% endblock %}
+{% block page_title %}消费统计{% endblock %}
+
+{% block head %}
+<style>
+  .bar { height:8px; border-radius:999px; background:var(--line); overflow:hidden;
+         min-width:90px; display:inline-block; vertical-align:middle; }
+  .bar i { display:block; height:100%; background:var(--primary-grad); }
+  .num { font-variant-numeric:tabular-nums; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="alert alert-info">
+  这里统计的是你名下客户的钱包变动汇总（加款为正、扣款为负）。数字为负表示该客户在消耗余额。
+</div>
+
+<div class="card">
+  <div class="card-title">按客户汇总（{{ rows|length }}）</div>
+
+  {% if rows %}
+  {% set _max = (rows|map(attribute='delta')|map('abs')|max) or 1 %}
+  {% set _tpl = rows|sum(attribute='delta') %}
+  <div style="font-size:13.5px; margin-bottom:14px; color:var(--ink-2)">
+    合计变动：
+    <b style="color:{% if _tpl >= 0 %}var(--success){% else %}var(--danger){% endif %}">
+      {{ '+' if _tpl >= 0 else '' }}{{ '%.2f'|format(_tpl / 100) }} 元
+    </b>
+  </div>
+
+  <div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr><th>客户 ID</th><th>手机号</th><th>昵称</th><th>累计变动</th>
+          <th style="width:180px">占比</th><th>当前余额</th><th>算力到期</th></tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.c.id }}</td>
+        <td><b>{{ r.c.phone }}</b></td>
+        <td>{{ r.c.nickname or '—' }}</td>
+        <td class="num" style="font-weight:600;
+            color:{% if r.delta >= 0 %}var(--success){% else %}var(--danger){% endif %}">
+          {{ '+' if r.delta >= 0 else '' }}{{ '%.2f'|format(r.delta / 100) }}
+        </td>
+        <td>
+          <span class="bar"><i style="width:{{ ((r.delta|abs) / _max * 100)|round(1) }}%"></i></span>
+        </td>
+        <td class="num">¥{{ '%.2f'|format((r.c.balance_cents or 0) / 100) }}</td>
+        <td style="color:var(--ink-3); font-size:12.5px">
+          {% if r.c.compute_expires_at %}
+            {{ r.c.compute_expires_at.strftime('%Y-%m-%d') }}
+          {% else %}未激活{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div style="padding:30px; text-align:center; color:var(--ink-3); font-size:13.5px">
+    你名下还没有客户，暂无统计数据。
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

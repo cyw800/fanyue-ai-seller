@@ -1,0 +1,48 @@
+{% extends "admin/base.html" %}
+{% block title %}概览{% endblock %}
+{% block page_title %}概览{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>运营概览</h1>
+        <div class="desc">设备、客户与今日收入支出一目了然</div>
+    </div>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-label">设备总数</div>
+        <div class="stat-value">{{ stats.device_count }}</div>
+        <div class="stat-sub">已绑定 {{ stats.device_bound }} · 在用 {{ stats.device_active }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">客户总数</div>
+        <div class="stat-value">{{ stats.customer_count }}</div>
+        <div class="stat-sub">注册客户</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">在线模型</div>
+        <div class="stat-value">{{ stats.model_count }}</div>
+        <div class="stat-sub">已启用计费模型</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">今日充值</div>
+        <div class="stat-value">¥ {{ "%.2f"|format(stats.today_recharge / 100) }}</div>
+        <div class="stat-sub">今日到账金额</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">今日消费</div>
+        <div class="stat-value">¥ {{ "%.2f"|format(stats.today_consume / 100) }}</div>
+        <div class="stat-sub">近 7 天 ¥ {{ "%.2f"|format(stats.week_consume / 100) }}</div>
+    </div>
+</div>
+
+<div class="card">
+    <h2 class="card-title">快捷入口</h2>
+    <div class="chip-row">
+        <!-- av105：原先这里的「话术库管理」「直播助手」两个快捷入口是死链
+             （对应路由在本系统里早已不存在，点进去 404），一并去掉。 -->
+        <a class="chip" href="/cyw800/tts-voices">♫ 音色管理</a>
+    </div>
+</div>
+{% endblock %}

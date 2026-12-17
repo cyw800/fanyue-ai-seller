@@ -1,0 +1,174 @@
+{% extends "client/base.html" %}
+{% block title %}数据中心{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>📊 数据中心</h1>
+        <p class="muted">直播场次/时长统计 + 实时监控 + 直播记录，可按设备和时间筛选，导出 CSV 复盘。</p>
+    </div>
+</div>
+
+<!-- 筛选栏 -->
+<div class="panel dc-filter-bar">
+    <form method="get" action="/client/data-center" class="form form-inline">
+        <label>设备
+            <select name="device_id" onchange="this.form.submit()">
+                <option value="" {% if not device_id %}selected{% endif %}>全部设备</option>
+                {% for d in devices %}
+                <option value="{{ d.id }}" {% if device_id == d.id %}selected{% endif %}>{{ d.device_id }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>时间范围
+            <select name="days" onchange="this.form.submit()">
+                <option value="1" {% if days == 1 %}selected{% endif %}>今天</option>
+                <option value="7" {% if days == 7 %}selected{% endif %}>近 7 天</option>
+                <option value="30" {% if days == 30 %}selected{% endif %}>近 30 天</option>
+                <option value="0" {% if days == 0 %}selected{% endif %}>全部</option>
+            </select>
+        </label>
+        <span class="dc-filter-tip">筛选即时生效，指标卡/监控跟随设备选择（今日/总计始终按自然日统计）</span>
+    </form>
+    <div class="dc-export-btns">
+        <button class="btn" onclick="exportCsv('export')">⬇️ 导出直播记录</button>
+        <button class="btn" onclick="exportCsv('export-messages')">⬇️ 导出消息明细</button>
+    </div>
+</div>
+
+<!-- 指标卡 -->
+<div class="dc-cards" id="dcCards">
+    <div class="dc-card">
+        <div class="dc-card-ico">🗓️</div>
+        <div class="dc-card-body">
+            <div class="dc-card-num" id="dcTodayCount">{{ summary.today_count }}</div>
+            <div class="dc-card-label">今日直播场次</div>
+        </div>
+    </div>
+    <div class="dc-card">
+        <div class="dc-card-ico">⏱️</div>
+        <div class="dc-card-body">
+            <div class="dc-card-num" id="dcTodayDur">{{ fmt_duration(summary.today_seconds) }}</div>
+            <div class="dc-card-label">今日直播时长</div>
+        </div>
+    </div>
+    <div class="dc-card">
+        <div class="dc-card-ico">📚</div>
+        <div class="dc-card-body">
+            <div class="dc-card-num" id="dcTotalCount">{{ summary.total_count }}</div>
+            <div class="dc-card-label">总直播场次</div>
+        </div>
+    </div>
+    <div class="dc-card">
+        <div class="dc-card-ico">🏁</div>
+        <div class="dc-card-body">
+            <div class="dc-card-num" id="dcTotalDur">{{ fmt_duration(summary.total_seconds) }}</div>
+            <div class="dc-card-label">总直播时长</div>
+        </div>
+    </div>
+</div>
+
+<!-- 实时监控 -->
+<div class="panel" style="margin-top:16px">
+    <h2>🔴 实时监控 <small class="muted">每 30 秒自动刷新</small></h2>
+    <div id="dcMonitor">
+        {% if summary.monitoring %}
+        <div class="dc-monitor-grid">
+            {% for m in summary.monitoring %}
+            <div class="dc-monitor-card">
+                <div class="dc-monitor-head">
+                    <span class="dc-monitor-dot"></span>
+                    <b>设备 {{ m.device_id }}</b>
+                    <span class="tag tag-ok">直播中</span>
+                </div>
+                <div class="dc-monitor-row">房间号：{{ m.room_id }}</div>
+                <div class="dc-monitor-row">已播时长：{{ fmt_duration(m.elapsed_sec) }}</div>
+                <div class="dc-monitor-row">弹幕 {{ m.barrage_count }} 条 · AI 回复 {{ m.reply_count }} 条</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-tip">暂无直播中的设备（点「开播台」开始直播后，这里会实时显示）</div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- 直播记录 -->
+<div class="panel" style="margin-top:16px">
+    <h2>📋 直播记录 <small class="muted">共 {{ session_rows|length }} 条（当前筛选，最多显示 50 条）</small></h2>
+    {% if session_rows %}
+    <table class="table">
+        <thead>
+            <tr>
+                <th>设备</th><th>房间号</th><th>开始时间</th><th>结束时间</th>
+                <th>时长</th><th>弹幕</th><th>AI回复</th><th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for s in session_rows %}
+            <tr>
+                <td><code>{{ s.device }}</code></td>
+                <td>{{ s.room_id }}</td>
+                <td>{{ s.started_at.strftime('%m-%d %H:%M') if s.started_at else '-' }}</td>
+                <td>{{ s.closed_at.strftime('%m-%d %H:%M') if s.closed_at else '直播中' }}</td>
+                <td>{{ fmt_duration(s.duration_sec) }}</td>
+                <td>{{ s.barrage_count }}</td>
+                <td>{{ s.reply_count }}</td>
+                <td><a class="btn btn-sm" href="/client/data-center/session/{{ s.id }}">📄 查看明细</a></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-tip">当前筛选条件下暂无直播记录</div>
+    {% endif %}
+</div>
+
+<script>
+function exportCsv(kind) {
+    var f = document.createElement('form');
+    f.method = 'POST';
+    f.action = '/client/data-center/' + kind;
+    var d = document.createElement('input');
+    d.type = 'hidden'; d.name = 'device_id';
+    d.value = document.querySelector('select[name="device_id"]').value;
+    var days = document.createElement('input');
+    days.type = 'hidden'; days.name = 'days';
+    days.value = document.querySelector('select[name="days"]').value;
+    f.appendChild(d); f.appendChild(days);
+    document.body.appendChild(f);
+    f.submit();
+}
+
+// 30s 自动刷新指标卡 + 实时监控
+function refreshSummary() {
+    var dev = document.querySelector('select[name="device_id"]').value || '';
+    fetch('/client/data-center/summary?device_id=' + encodeURIComponent(dev), {credentials: 'same-origin'})
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            document.getElementById('dcTodayCount').textContent = j.today_count;
+            document.getElementById('dcTodayDur').textContent = j.today_duration_text;
+            document.getElementById('dcTotalCount').textContent = j.total_count;
+            document.getElementById('dcTotalDur').textContent = j.total_duration_text;
+            var box = document.getElementById('dcMonitor');
+            if (j.monitoring && j.monitoring.length) {
+                var html = '<div class="dc-monitor-grid">';
+                j.monitoring.forEach(function (m) {
+                    html += '<div class="dc-monitor-card">'
+                        + '<div class="dc-monitor-head"><span class="dc-monitor-dot"></span><b>设备 ' + m.device_id + '</b>'
+                        + '<span class="tag tag-ok">直播中</span></div>'
+                        + '<div class="dc-monitor-row">房间号：' + m.room_id + '</div>'
+                        + '<div class="dc-monitor-row">已播时长：' + m.elapsed_text + '</div>'
+                        + '<div class="dc-monitor-row">弹幕 ' + m.barrage_count + ' 条 · AI 回复 ' + m.reply_count + ' 条</div>'
+                        + '</div>';
+                });
+                html += '</div>';
+                box.innerHTML = html;
+            } else {
+                box.innerHTML = '<div class="empty-tip">暂无直播中的设备（点「开播台」开始直播后，这里会实时显示）</div>';
+            }
+        })
+        .catch(function () { /* 网络异常静默，下轮再试 */ });
+}
+setInterval(refreshSummary, 30000);
+</script>
+{% endblock %}

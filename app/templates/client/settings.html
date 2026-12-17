@@ -1,0 +1,316 @@
+{% extends "client/base.html" %}
+{% block title %}设置中心{% endblock %}
+{% block content %}
+<style>
+/* tabs（仅本页） */
+.sc-tabs { display:flex; gap:6px; border-bottom:1.5px solid var(--line); margin:6px 0 18px; flex-wrap:wrap; }
+.sc-tab { padding:10px 16px; font-size:14px; font-weight:600; color:#6b7280; cursor:pointer; border-bottom:2.5px solid transparent; margin-bottom:-1.5px; transition:all .15s; user-select:none; }
+.sc-tab:hover { color:#1f2937; }
+.sc-tab.active { color:var(--primary-dark); border-bottom-color:var(--primary); }
+.sc-panel { display:none; }
+.sc-panel.active { display:block; }
+/* 输入框 / 提醒卡片 统一风格（替代重复内联） */
+.sc-input {
+  flex:1; min-width:140px; border:1.5px solid var(--line); border-radius:10px;
+  padding:8px 12px; font-size:13px; font-family:inherit; color:var(--text);
+}
+.sc-input:focus { outline:none; border-color:var(--primary); box-shadow:0 0 0 2px rgba(255,107,53,.12); }
+.sc-status { font-size:13px; margin-top:8px; min-height:18px; }
+.sc-note { font-size:12px; color:var(--text-2); }
+.sc-panel > .panel { margin-bottom:14px; }
+.sc-item-card {
+  border:1px solid var(--line); border-radius:12px; padding:12px 14px; background:#fff;
+  box-shadow:0 2px 8px rgba(31,41,55,.04); display:block;
+}
+.sc-item-card > .row { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+.sc-item-card > .row > .main { min-width:0; flex:1; }
+.sc-item-name { font-weight:700; font-size:14px; color:var(--text); display:flex; align-items:center; gap:6px; word-break:break-all; }
+.sc-item-name .txt { word-break:break-all; }
+.sc-item-sub { font-size:12px; color:var(--text-2); margin-top:3px; }
+.sc-item-time { font-size:11px; color:var(--text-3); margin-top:5px; }
+.sc-empty { padding:28px 0; text-align:center; color:var(--text-3); font-size:14px; }
+.nt-evt {
+  display:flex; gap:12px; align-items:flex-start; border:1.5px solid var(--line); border-radius:12px;
+  padding:12px 14px; cursor:pointer; background:#fff; transition:border-color .15s, box-shadow .15s;
+  box-shadow:0 2px 8px rgba(31,41,55,.04);
+}
+.nt-evt:hover { border-color:var(--primary); }
+.nt-evt:has(input:checked) { border-color:var(--primary); background:var(--primary-light); }
+.nt-evt input { width:17px; height:17px; margin-top:2px; accent-color:var(--primary); flex:none; }
+.nt-evt .nt-body { min-width:0; }
+</style>
+
+<div class="page-head">
+  <div>
+    <h1>设置中心</h1>
+    <p class="muted">声纹样本、黑名单、微信提醒 — 全部集中在这里管理。</p>
+  </div>
+</div>
+
+<div class="sc-tabs">
+  <div class="sc-tab active" data-tab="vp">🎙️ 声纹识别</div>
+  <div class="sc-tab" data-tab="bl">🚫 黑名单</div>
+  <div class="sc-tab" data-tab="nt">🔔 微信提醒</div>
+</div>
+
+<!-- ========== 声纹识别 ========== -->
+<div class="sc-panel active" id="sc-vp">
+  <p class="muted">
+    上传一段你自己（或主播）说话的声音作为<strong>声纹样本</strong>，之后设备说话时会识别是不是这个人。
+    建议时长 3–10 秒，环境安静。支持 wav / mp3 / m4a / ogg / webm。
+  </p>
+
+  {% if request.query_params.get('ok') %}
+  <div class="alert alert-success">✅ 声纹样本已上传。</div>
+  {% endif %}
+  {% if request.query_params.get('deleted') %}
+  <div class="alert alert-info">样本已删除。</div>
+  {% endif %}
+  {% if request.query_params.get('error') == 'type' %}
+  <div class="alert alert-warning">⚠️ 不支持的音频格式。</div>
+  {% elif request.query_params.get('error') == 'nofile' %}
+  <div class="alert alert-warning">⚠️ 请选择音频文件。</div>
+  {% endif %}
+
+  <div class="panel">
+    <div class="card-head">
+      <h2>上传声纹样本</h2>
+    </div>
+    <form method="post" action="/client/voiceprint" enctype="multipart/form-data" class="form">
+      <label>样本名称
+        <input type="text" name="label" placeholder="如：老板 / 主播小明" value="老板" required>
+      </label>
+      <label>关联设备（可选）
+        <select name="device_id">
+          <option value="0">全部设备</option>
+          {% for d in devices %}
+          <option value="{{ d.id }}">{{ d.device_id }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>录音文件
+        <input type="file" name="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm" required>
+      </label>
+      <button type="submit" class="btn btn-primary">上传声纹样本</button>
+    </form>
+  </div>
+
+  <div class="panel">
+    <div class="card-head">
+      <h2>已注册的声纹（{{ samples|length }} 条）</h2>
+    </div>
+    {% if samples %}
+    <table class="table">
+      <thead>
+        <tr>
+          <th>ID</th><th>名称</th><th>状态</th><th>大小</th><th>格式</th><th>上传时间</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in samples %}
+        <tr>
+          <td>#{{ s.id }}</td>
+          <td>{{ s.label }}</td>
+          <td><span class="tag tag-{{ s.status }}">{{ s.status }}</span></td>
+          <td class="muted">{{ "%.1f"|format(s.file_size / 1024) }} KB</td>
+          <td class="muted">{{ s.mime_type }}</td>
+          <td class="muted">{{ s.created_at|localtime("%Y-%m-%d %H:%M") }}</td>
+          <td>
+            <form method="post" action="/client/voiceprint/{{ s.id }}/delete" onsubmit="return confirm('删除该声纹样本？')">
+              <button type="submit" class="btn btn-mini btn-danger">删除</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="sc-empty">还没上传任何声纹样本。</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ========== 黑名单 ========== -->
+<div class="sc-panel" id="sc-bl">
+  <p class="muted">拉黑用户后，TA 的<b>弹幕、礼物、关注</b>都会被静默丢弃——不回复、不记录、不扣费。</p>
+
+  <div class="panel">
+    <div class="card-head">
+      <h2>拉黑用户</h2>
+      <div class="ch-note">填了用户 ID 按 ID 精准匹配；不填则按昵称匹配</div>
+    </div>
+    <div class="flex items-center gap-8 flex-wrap">
+      <input id="bl-nick" type="text" placeholder="用户昵称（必填）" class="sc-input">
+      <input id="bl-uid" type="text" placeholder="平台用户ID（可选，更精准）" class="sc-input">
+      <input id="bl-note" type="text" placeholder="备注（可选，如：广告刷屏）" class="sc-input" style="min-width:120px">
+      <button class="btn btn-primary" onclick="addBlacklist()" style="white-space:nowrap">➕ 拉黑</button>
+    </div>
+    <div id="bl-status" class="sc-status text-2"></div>
+  </div>
+
+  <div class="panel">
+    <div class="card-head">
+      <h2>已拉黑 {{ bl_items|length }} 人</h2>
+    </div>
+    {% if bl_items %}
+    <div class="auto-grid">
+      {% for it in bl_items %}
+      <div data-id="{{ it.id }}" class="sc-item-card">
+        <div class="row">
+          <div class="main">
+            <div class="sc-item-name"><span>🚫</span><span class="txt">{{ it.user_nick }}</span></div>
+            {% if it.user_id %}<div class="sc-item-sub">用户ID：<code style="font-size:11px">{{ it.user_id }}</code></div>{% endif %}
+            {% if it.note %}<div class="sc-item-sub">备注：{{ it.note }}</div>{% endif %}
+            <div class="sc-item-time">拉黑于 {{ it.created_at.strftime('%Y-%m-%d %H:%M') if it.created_at else '' }}</div>
+          </div>
+          <button class="btn btn-mini btn-danger" style="flex:none" onclick="delBlacklist({{ it.id }}, {{ it.user_nick|tojson }})">移除</button>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="sc-empty">还没有拉黑任何人。有广告刷屏、捣乱的用户时，在这里输入昵称即可屏蔽。</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- ========== 微信提醒 ========== -->
+<div class="sc-panel" id="sc-nt">
+  <p class="muted">设备开播、绑定、推流异常、余额不足时，通过 <b>pushplus</b> 推送到你的微信。</p>
+
+  <div class="panel" style="background:linear-gradient(135deg,#f0f7ff,#fff)">
+    <div style="font-size:13px;color:#374151;line-height:1.8">
+      <b>怎么开通？</b> ① 打开 <a href="https://www.pushplus.plus" target="_blank" rel="noopener" style="color:var(--primary)">pushplus.plus</a>，用微信扫码登录 → ② 复制「一对一推送」的 token 粘贴到下方 → ③ 保存后点「发送测试」，微信收到消息即成功。
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="card-head">
+      <h2>推送凭证</h2>
+    </div>
+    <div class="flex items-center gap-8 flex-wrap">
+      <label class="sc-note" style="white-space:nowrap;font-weight:600">pushplus token</label>
+      <input id="nt-token" type="text" placeholder="粘贴你的 pushplus token" value="{{ nt_token }}" class="sc-input" style="min-width:200px">
+      <button class="btn btn-primary" onclick="saveNotify()" style="white-space:nowrap">💾 保存</button>
+      <button class="btn btn-ghost" onclick="testNotify()" style="white-space:nowrap" {% if not nt_has_token %}disabled title="请先保存 token"{% endif %}>📨 发送测试</button>
+    </div>
+    <div id="nt-status" class="sc-status text-2"></div>
+  </div>
+
+  <div class="panel">
+    <div class="card-head">
+      <h2>提醒事件</h2>
+      <div class="ch-note">不勾选 = 该事件不发微信</div>
+    </div>
+    <div class="auto-grid">
+      {% for ev in nt_events %}
+      <label data-key="{{ ev.key }}" class="nt-evt">
+        <input type="checkbox" class="nt-chk" data-key="{{ ev.key }}" {% if ev.on %}checked{% endif %}>
+        <div class="nt-body">
+          <div class="sc-item-name">{{ ev.name }}</div>
+          <div class="sc-item-sub" style="line-height:1.6">{{ ev.desc }}</div>
+        </div>
+      </label>
+      {% endfor %}
+    </div>
+    <div class="mt-14" style="text-align:right">
+      <button class="btn btn-primary" onclick="saveNotify()">保存设置</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// tab 切换（支持 ?tab=xxx 直达）
+(function () {
+  var tabs = document.querySelectorAll('.sc-tab');
+  var panels = document.querySelectorAll('.sc-panel');
+  function show(name) {
+    tabs.forEach(function(t){ t.classList.toggle('active', t.dataset.tab === name); });
+    panels.forEach(function(p){ p.classList.toggle('active', p.id === 'sc-' + name); });
+  }
+  tabs.forEach(function(t){
+    t.addEventListener('click', function(){ show(t.dataset.tab); history.replaceState(null, '', '?tab=' + t.dataset.tab); });
+  });
+  var init = new URLSearchParams(location.search).get('tab');
+  if (init && document.getElementById('sc-' + init)) show(init);
+})();
+
+// 黑名单
+function bl_flash(msg, ok) {
+  var s = document.getElementById('bl-status');
+  s.textContent = msg; s.style.color = ok ? '#10b981' : '#ef4444';
+  setTimeout(function(){ s.textContent = ''; }, 2500);
+}
+function addBlacklist() {
+  var nick = document.getElementById('bl-nick').value.trim();
+  var uid = document.getElementById('bl-uid').value.trim();
+  var note = document.getElementById('bl-note').value.trim();
+  if (!nick) { bl_flash('请填写用户昵称', false); return; }
+  var fd = new FormData();
+  fd.append('user_nick', nick); fd.append('user_id', uid); fd.append('note', note);
+  fetch('/client/blacklist/add', {method: 'POST', body: fd})
+    .then(function(r){ return r.json().then(function(j){ return {st: r.status, j: j}; }); })
+    .then(function(x){
+      if (x.st === 200 && x.j.ok) {
+        bl_flash('已拉黑「' + nick + '」', true);
+        setTimeout(function(){ location.reload(); }, 700);
+      } else { bl_flash(x.j.error || '拉黑失败', false); }
+    })
+    .catch(function(){ bl_flash('网络错误，请重试', false); });
+}
+function delBlacklist(id, nick) {
+  if (!confirm('确认移除「' + nick + '」的黑名单？')) return;
+  var fd = new FormData();
+  fetch('/client/blacklist/' + id + '/delete', {method: 'POST', body: fd})
+    .then(function(r){ return r.json().then(function(j){ return {st: r.status, j: j}; }); })
+    .then(function(x){
+      if (x.st === 200 && x.j.ok) {
+        bl_flash('已移除「' + nick + '」', true);
+        setTimeout(function(){ location.reload(); }, 500);
+      } else { bl_flash(x.j.error || '移除失败', false); }
+    })
+    .catch(function(){ bl_flash('网络错误，请重试', false); });
+}
+
+// 微信提醒
+function nt_flash(msg, ok) {
+  var s = document.getElementById('nt-status');
+  s.textContent = msg; s.style.color = ok ? '#10b981' : '#ef4444';
+  setTimeout(function(){ s.textContent = ''; }, 3000);
+}
+function collectEvents() {
+  var arr = [];
+  document.querySelectorAll('.nt-chk:checked').forEach(function(c){ arr.push(c.dataset.key); });
+  return arr;
+}
+function saveNotify() {
+  var token = document.getElementById('nt-token').value.trim();
+  fetch('/client/notify/save', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ token: token, events: collectEvents() })
+  })
+    .then(function(r){ return r.json().then(function(j){ return {st: r.status, j: j}; }); })
+    .then(function(x){
+      if (x.st === 200 && x.j.ok) {
+        nt_flash('已保存。勾选了 ' + x.j.events.length + ' 个事件' + (token ? '，token 已更新' : '，token 已清空'), true);
+        document.querySelector('button[onclick="testNotify()"]').disabled = !token;
+      } else { nt_flash(x.j.error || '保存失败', false); }
+    })
+    .catch(function(){ nt_flash('网络错误，请重试', false); });
+}
+function testNotify() {
+  var btn = document.querySelector('button[onclick="testNotify()"]');
+  btn.disabled = true;
+  fetch('/client/notify/test', {method: 'POST'})
+    .then(function(r){ return r.json().then(function(j){ return {st: r.status, j: j}; }); })
+    .then(function(x){
+      if (x.st === 200 && x.j.ok) {
+        nt_flash('已发送！请查看微信是否收到「测试消息」', true);
+      } else { nt_flash(x.j.error || '测试失败', false); }
+    })
+    .catch(function(){ nt_flash('网络错误，请重试', false); })
+    .finally(function(){ btn.disabled = false; });
+}
+</script>
+{% endblock %}

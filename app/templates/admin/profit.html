@@ -1,0 +1,110 @@
+{% extends "admin/base.html" %}
+{% block title %}利润统计{% endblock %}
+{% block page_title %}利润统计{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>利润统计</h1>
+        <div class="desc">收入（算力码激活 + 充值）− 成本（直播时长 × {{ "%.2f"|format(cost_per_hour_cents / 100) }} 元/小时）= 毛利。按北京时间自然日归集</div>
+    </div>
+    <div class="chip-row">
+        <a href="/cyw800/profit?days=1" class="chip {{ 'active' if days == 1 else '' }}">今日</a>
+        <a href="/cyw800/profit?days=7" class="chip {{ 'active' if days == 7 else '' }}">近 7 天</a>
+        <a href="/cyw800/profit?days=30" class="chip {{ 'active' if days == 30 else '' }}">近 30 天</a>
+        <a href="/cyw800/profit?days=90" class="chip {{ 'active' if days == 90 else '' }}">近 90 天</a>
+    </div>
+</div>
+
+{% if unpriced %}
+<div class="alert alert-warning">
+    ⚠️ 有 <b>{{ unpriced }}</b> 个已激活算力码未定价（不计收入）——去<a href="/cyw800/compute-codes">算力码管理</a>补填售价后，统计会自动更正。
+</div>
+{% endif %}
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-label">总收入</div>
+        <div class="stat-value">¥ {{ "%.2f"|format(totals.income_cents / 100) }}</div>
+        <div class="stat-sub">算力码 ¥{{ "%.2f"|format(totals.code_income_cents / 100) }} + 充值 ¥{{ "%.2f"|format(totals.rech_income_cents / 100) }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">总成本</div>
+        <div class="stat-value">¥ {{ "%.2f"|format(totals.cost_cents / 100) }}</div>
+        <div class="stat-sub">直播 {{ "%.1f"|format(totals.live_hours) }} 小时 × {{ "%.2f"|format(cost_per_hour_cents / 100) }} 元</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">毛利</div>
+        <div class="stat-value" style="color: {{ 'var(--primary)' if totals.profit_cents >= 0 else '#d9534f' }}">
+            {{ '¥' if totals.profit_cents >= 0 else '−¥' }} {{ "%.2f"|format(totals.profit_cents / 100) }}
+        </div>
+        <div class="stat-sub">最近 {{ days }} 天</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">直播总时长</div>
+        <div class="stat-value">{{ "%.1f"|format(totals.live_hours) }} <small>小时</small></div>
+        <div class="stat-sub">成本口径 ¥{{ "%.2f"|format(cost_per_hour_cents / 100) }}/小时</div>
+    </div>
+</div>
+
+<div class="table-wrap">
+<table class="table">
+    <thead>
+        <tr>
+            <th>日期</th>
+            <th>算力码收入</th>
+            <th>充值收入</th>
+            <th>收入小计</th>
+            <th>直播时长</th>
+            <th>成本</th>
+            <th>毛利</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for r in daily %}
+        <tr>
+            <td>{{ r.day }}</td>
+            <td>{% if r.code_income_cents %}¥ {{ "%.2f"|format(r.code_income_cents / 100) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+            <td>{% if r.rech_income_cents %}¥ {{ "%.2f"|format(r.rech_income_cents / 100) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+            <td>{% if r.income_cents %}<b>¥ {{ "%.2f"|format(r.income_cents / 100) }}</b>{% else %}<span class="muted">—</span>{% endif %}</td>
+            <td>{% if r.live_hours >= 0.05 %}{{ "%.2f"|format(r.live_hours) }} 小时{% else %}<span class="muted">—</span>{% endif %}</td>
+            <td>{% if r.cost_cents %}¥ {{ "%.2f"|format(r.cost_cents / 100) }}{% else %}<span class="muted">—</span>{% endif %}</td>
+            <td>
+                {% if r.profit_cents > 0 %}<b style="color: var(--primary)">+¥ {{ "%.2f"|format(r.profit_cents / 100) }}</b>
+                {% elif r.profit_cents < 0 %}<b style="color: #d9534f">−¥ {{ "%.2f"|format((-r.profit_cents) / 100) }}</b>
+                {% else %}<span class="muted">—</span>{% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+
+<h3 style="margin: 20px 0 10px; font-size: 15px;">按卡型汇总（全部已激活算力码，不限时间窗）</h3>
+<div class="table-wrap">
+<table class="table">
+    <thead>
+        <tr>
+            <th>卡型</th>
+            <th>已激活数量</th>
+            <th>确认收入</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for c in cards %}
+        <tr>
+            <td>{{ c.days }} 天卡</td>
+            <td>{{ c.cnt }} 张</td>
+            <td>¥ {{ "%.2f"|format(c.revenue_cents / 100) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3" class="muted center">暂无已激活算力码</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+
+<div class="muted" style="font-size: 12px; margin-top: 14px;">
+    说明：成本单价 1.69 元/小时 来自 2026-09-16 实测成本核算（TTS 91.6% + LLM 8.4%）。
+    收入在「算力码激活当天」确认；未定价的码不计收入，补填后自动更正。
+</div>
+{% endblock %}

@@ -1,0 +1,60 @@
+# ============================================================================
+# 凡越AI直播卖货机器人 · Docker Compose 部署模板（通用版）
+# ----------------------------------------------------------------------------
+# 用法：
+#   cp .env.example .env      # 填好密钥类变量（FANYUE_SECRET_KEY / FANYUE_INTERNAL_TOKEN
+#                             # / FANYUE_INIT_ADMIN_PASSWORD / MAIL_*）
+#   mkdir -p data             # SQLite 落盘目录
+#   docker compose up -d --build
+#   docker compose logs -f    # 看两个进程的启动日志
+#
+# 说明：
+#   · 镜像内是「单容器双进程」：8000 主服务 + 8888 弹幕 WebSocket（见 Dockerfile CMD）
+#   · 本文件不含任何真实容器名/镜像 ID/生产主机路径，可直接用于新服务器
+# ============================================================================
+services:
+  ai-seller:
+    build: .
+    image: fanyue-ai-seller:latest
+    container_name: fanyue-ai-seller
+    restart: unless-stopped
+
+    # .env 里的 FANYUE_* / MAIL_* 全部注入容器
+    env_file:
+      - .env
+
+    environment:
+      # 以下两项由容器拓扑决定，覆盖 .env 中的同名值，避免误改成宿主机路径
+      # 8000 主服务在容器内监听，8888 弹幕进程通过回环地址调它的内部接口
+      FANYUE_MAIN_API_BASE: "http://127.0.0.1:8000"
+      # SQLite 固定落在挂载卷 /app/data（4 个斜杠 = 绝对路径）
+      FANYUE_DATABASE_URL: "sqlite:////app/data/app.db"
+
+    ports:
+      # 8000：后台 /cyw800/、客户 /client/、设备 /api/device/*、/docs
+      - "8000:8000"
+      # 8888：弹幕接收（采集端 capture.py 或抓包工具推送到 /ws）
+      - "8888:8888"
+
+    volumes:
+      # 数据库与运行时数据（容器重建不丢库）
+      - ./data:/app/data
+      # 设备烧录固件 bin：把 *.bin 放进宿主 app/firmware/，容器内同路径可见
+      - ./app/firmware:/app/app/firmware
+
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"

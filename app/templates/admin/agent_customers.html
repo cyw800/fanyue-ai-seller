@@ -1,0 +1,87 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ a.name }} · 名下客户{% endblock %}
+{% block page_title %}代理「{{ a.name }}」名下客户与设备{% endblock %}
+
+{% block head %}
+<style>
+  .ag-code { font-family:ui-monospace,Menlo,Consolas,monospace; background:#f4f5f7;
+             padding:2px 6px; border-radius:4px; font-size:12.5px; }
+  .sec-title { font-size:14px; font-weight:600; margin:0 0 10px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-head">
+    <div class="card-title">代理信息</div>
+    <a href="/cyw800/agents" class="btn btn-ghost btn-sm">返回代理列表</a>
+  </div>
+  <table class="table">
+    <tr><th style="width:160px">代理名称</th><td>{{ a.name }}</td></tr>
+    <tr><th>手机号</th><td>{{ a.phone or '—' }}</td></tr>
+    <tr><th>客户登录地址</th><td>
+      {% if a.agent_code %}<span class="ag-code">/a/{{ a.agent_code }}/client/login</span>{% else %}—{% endif %}
+    </td></tr>
+    <tr><th>状态</th><td>{{ '启用' if a.is_active else '停用' }}</td></tr>
+    <tr><th>备注</th><td>{{ a.remark or '—' }}</td></tr>
+    <tr><th>创建时间</th><td>{{ a.created_at.strftime('%Y-%m-%d %H:%M') if a.created_at else '—' }}</td></tr>
+    <tr><th>最近登录</th><td>{{ a.last_login_at.strftime('%Y-%m-%d %H:%M') if a.last_login_at else '从未登录' }}</td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-head"><div class="card-title">名下客户（{{ customers|length }}）</div></div>
+  {% if customers %}
+  <table class="table">
+    <thead><tr><th>ID</th><th>手机号</th><th>昵称</th><th>余额</th><th>算力到期</th><th>状态</th><th>注册时间</th></tr></thead>
+    <tbody>
+      {% for c in customers %}
+      <tr>
+        <td>{{ c.id }}</td>
+        <td>{{ c.phone }}</td>
+        <td>{{ c.nickname or '—' }}</td>
+        <td>¥{{ '%.2f'|format((c.balance_cents or 0) / 100) }}</td>
+        <td>
+          {% if c.compute_expires_at %}
+            {{ c.compute_expires_at.strftime('%Y-%m-%d') }}
+            {% if c.compute_expires_at and c.compute_expires_at < now %}<span class="tag tag-offline">已过期</span>{% endif %}
+          {% else %}<span style="color:var(--ink-3)">未激活</span>{% endif %}
+        </td>
+        <td>{% if c.is_active %}<span class="badge badge-ok">正常</span>{% else %}<span class="badge badge-off">停用</span>{% endif %}</td>
+        <td>{{ c.created_at.strftime('%Y-%m-%d %H:%M') if c.created_at else '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">该代理名下还没有客户。</div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-head"><div class="card-title">名下设备（{{ devices|length }}）</div></div>
+  {% if devices %}
+  <table class="table">
+    <thead><tr><th>device_id</th><th>MAC</th><th>型号</th><th>状态</th><th>归属客户</th><th>绑定时间</th></tr></thead>
+    <tbody>
+      {% for d in devices %}
+      <tr>
+        <td><span class="ag-code">{{ d.device_id }}</span></td>
+        <td>{{ d.mac or '—' }}</td>
+        <td>{{ d.hardware_model or '—' }}</td>
+        <td>{{ d.status or '—' }}</td>
+        <td>
+          {% if d.customer_id and cmap.get(d.customer_id) %}
+            {{ cmap[d.customer_id].phone }}
+          {% else %}—{% endif %}
+        </td>
+        <td>{{ d.bound_at.strftime('%Y-%m-%d %H:%M') if d.bound_at else '未绑定' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty">该代理名下还没有设备。</div>
+  {% endif %}
+</div>
+{% endblock %}

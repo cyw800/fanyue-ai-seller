@@ -1,0 +1,188 @@
+{% extends "admin/base.html" %}
+{% block title %}公告管理{% endblock %}
+{% block page_title %}公告管理 · 发布给客户的通知{% endblock %}
+
+{% block content %}
+<style>
+.an-wrap { max-width: 1280px; margin: 0 auto; }
+.an-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.an-head h2 { margin: 0; font-size: 22px; }
+.an-head .an-sub { color: #94a3b8; font-size: 13px; margin-top: 4px; }
+.an-stats { display: flex; gap: 10px; }
+.an-stat {
+  background: #1e293b; border: 1px solid #334155; border-radius: 10px;
+  padding: 10px 18px; text-align: center;
+}
+.an-stat b { display: block; font-size: 20px; color: #f1f5f9; }
+.an-stat span { font-size: 12px; color: #94a3b8; }
+
+.an-card {
+  background: #1e293b; border: 1px solid #334155; border-radius: 12px;
+  padding: 18px 22px; margin-bottom: 14px; position: relative;
+  border-left: 4px solid #0ea5e9;
+}
+.an-card.lv-warning { border-left-color: #f59e0b; }
+.an-card.lv-success { border-left-color: #10b981; }
+.an-card.draft { opacity: 0.6; }
+.an-card .an-meta {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 8px;
+  color: #94a3b8; font-size: 12px;
+}
+.an-card .an-lv { padding: 2px 8px; border-radius: 4px; font-size: 11px; color: #fff; background: #0ea5e9; }
+.an-card .an-lv.lv-warning { background: #f59e0b; }
+.an-card .an-lv.lv-success { background: #10b981; }
+.an-card .an-pin { background: #fbbf24; color: #1f2937; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+.an-card .an-draft-tag { background: #64748b; color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 11px; }
+.an-card h3 { margin: 0 0 10px 0; color: #f1f5f9; font-size: 16px; }
+.an-card .an-content { color: #cbd5e1; font-size: 14px; line-height: 1.7; white-space: pre-wrap; }
+.an-card .an-content p { margin: 0 0 10px 0; }
+.an-card .an-actions {
+  display: flex; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed #334155;
+}
+.an-card .an-actions button, .an-card .an-actions a {
+  background: #334155; color: #e2e8f0; border: none; padding: 5px 12px;
+  border-radius: 6px; cursor: pointer; font-size: 12px; text-decoration: none;
+}
+.an-card .an-actions button:hover, .an-card .an-actions a:hover { background: #475569; }
+.an-card .an-actions .an-off { background: #7c2d12; }
+.an-card .an-actions .an-on { background: #14532d; }
+.an-card .an-actions .an-del { background: #7f1d1d; }
+.an-card .an-actions .an-del:hover { background: #b91c1c; }
+
+.an-form-card {
+  background: #1e293b; border: 1px solid #334155; border-radius: 12px;
+  padding: 22px; margin-bottom: 24px;
+}
+.an-form-card h3 { margin: 0 0 6px 0; color: #f1f5f9; font-size: 16px; }
+.an-form-card .an-tip { color: #64748b; font-size: 12px; margin-bottom: 16px; }
+.an-form-card label { display: block; color: #94a3b8; font-size: 12px; margin-bottom: 6px; }
+.an-form-card input[type=text], .an-form-card select, .an-form-card textarea {
+  background: #0f172a; border: 1px solid #334155; color: #e2e8f0;
+  padding: 8px 12px; border-radius: 6px; width: 100%; box-sizing: border-box;
+  font-size: 14px; margin-bottom: 14px;
+}
+.an-form-card textarea { min-height: 120px; font-family: inherit; }
+.an-form-card .an-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.an-form-card .an-checks { display: flex; gap: 16px; align-items: center; margin-bottom: 14px; }
+.an-form-card .an-checks label { display: flex; align-items: center; gap: 6px; margin: 0; color: #e2e8f0; font-size: 13px; }
+.an-form-card button.an-submit {
+  background: #0ea5e9; color: #fff; border: none; padding: 10px 24px;
+  border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600;
+}
+.an-form-card button.an-submit:hover { filter: brightness(1.1); }
+.an-empty {
+  text-align: center; padding: 40px 20px; color: #94a3b8; background: #1e293b;
+  border-radius: 12px; border: 1px dashed #334155;
+}
+</style>
+
+<div class="an-wrap">
+  <div class="an-head">
+    <div>
+      <h2>📢 公告管理</h2>
+      <div class="an-sub">这里发布的公告会同步显示在<strong>客户中心后台首页顶部</strong>（横幅形式，客户可点「×」标记已读）</div>
+    </div>
+    <div class="an-stats">
+      <div class="an-stat"><b>{{ published_count }}</b><span>已发布</span></div>
+      <div class="an-stat"><b>{{ draft_count }}</b><span>草稿</span></div>
+    </div>
+  </div>
+
+  <!-- 新增表单 -->
+  <div class="an-form-card">
+    <h3>✚ 发布一条公告</h3>
+    <div class="an-tip">客户中心首页最多同时展示 3 条（置顶优先、按发布时间倒序）。不需要了可以「下架」，不必删除。</div>
+    <form method="post" action="/cyw800/announcements/new">
+      <div>
+        <label>公告标题 *</label>
+        <input type="text" name="title" required placeholder="如：系统升级维护通知">
+      </div>
+      <div>
+        <label>公告内容 *</label>
+        <textarea name="content" required placeholder="如：9 月 20 日凌晨 2:00-4:00 系统升级，期间直播功能暂停，请提前安排。"></textarea>
+      </div>
+      <div class="an-form-row">
+        <div>
+          <label>类型（决定横幅配色）</label>
+          <select name="level">
+            <option value="info">普通（蓝色）</option>
+            <option value="warning">重要（橙色）</option>
+            <option value="success">喜报（绿色）</option>
+          </select>
+        </div>
+      </div>
+      <div class="an-checks">
+        <label><input type="checkbox" name="is_published" checked> 立即发布（不勾=存草稿，客户看不到）</label>
+        <label><input type="checkbox" name="is_pinned"> 置顶（多条公告时排最前）</label>
+      </div>
+      <button type="submit" class="an-submit">发布公告</button>
+    </form>
+  </div>
+
+  <!-- 列表 -->
+  {% if items %}
+    {% for it in items %}
+    <div class="an-card lv-{{ it.level }} {% if not it.is_published %}draft{% endif %}">
+      <div class="an-meta">
+        <span class="an-lv lv-{{ it.level }}">{{ level_zh.get(it.level, it.level) }}</span>
+        {% if it.is_pinned %}<span class="an-pin">📌 置顶</span>{% endif %}
+        {% if not it.is_published %}<span class="an-draft-tag">草稿</span>{% endif %}
+        <span style="margin-left:auto;">{{ it.published_at|localtime("%Y-%m-%d %H:%M") }}</span>
+      </div>
+      <h3>{{ it.title }}</h3>
+      <div class="an-content">{{ it.content }}</div>
+      <div class="an-actions">
+        <a href="#" onclick="toggleEdit({{ it.id }}); return false;">✎ 编辑</a>
+        <form method="post" action="/cyw800/announcements/{{ it.id }}/publish" style="display:inline;">
+          <button type="submit" class="{% if it.is_published %}an-off{% else %}an-on{% endif %}">
+            {% if it.is_published %}↓ 下架{% else %}↑ 发布{% endif %}
+          </button>
+        </form>
+        <form method="post" action="/cyw800/announcements/{{ it.id }}/delete" style="display:inline;"
+              onsubmit="return confirm('确认删除公告「{{ it.title }}」？删除后不可恢复。')">
+          <button type="submit" class="an-del">🗑 删除</button>
+        </form>
+      </div>
+
+      <!-- 折叠的编辑表单 -->
+      <div id="an-edit-{{ it.id }}" style="display:none; margin-top:16px; padding-top:16px; border-top:1px dashed #334155;">
+        <form method="post" action="/cyw800/announcements/{{ it.id }}">
+          <div>
+            <label>标题</label>
+            <input type="text" name="title" value="{{ it.title }}" required>
+          </div>
+          <div>
+            <label>内容</label>
+            <textarea name="content" required>{{ it.content }}</textarea>
+          </div>
+          <div class="an-form-row">
+            <div>
+              <label>类型</label>
+              <select name="level">
+                <option value="info" {% if it.level == 'info' %}selected{% endif %}>普通（蓝色）</option>
+                <option value="warning" {% if it.level == 'warning' %}selected{% endif %}>重要（橙色）</option>
+                <option value="success" {% if it.level == 'success' %}selected{% endif %}>喜报（绿色）</option>
+              </select>
+            </div>
+          </div>
+          <div class="an-checks">
+            <label><input type="checkbox" name="is_published" {% if it.is_published %}checked{% endif %}> 已发布</label>
+            <label><input type="checkbox" name="is_pinned" {% if it.is_pinned %}checked{% endif %}> 置顶</label>
+          </div>
+          <button type="submit" class="an-submit">保存修改</button>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+    <div class="an-empty">📭 还没有公告，用上面的表单发布第一条吧</div>
+  {% endif %}
+</div>
+
+<script>
+function toggleEdit(id) {
+  var el = document.getElementById('an-edit-' + id);
+  if (el) el.style.display = (el.style.display === 'none' ? 'block' : 'none');
+}
+</script>
+{% endblock %}

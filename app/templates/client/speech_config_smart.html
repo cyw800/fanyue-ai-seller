@@ -1,0 +1,2736 @@
+{% extends "client/base.html" %}
+{% block title %}直播话术配置{% endblock %}
+{% block crumb %}直播话术配置{% endblock %}
+{% block content %}
+<div class="sc-page">
+    <!-- ===== 商品编辑态（2026-09-03，商品库"修改"直开专家模式；商品独立，绝不写设备）===== -->
+    {% if product_mode %}
+    <div class="sc-header">
+        <h1>📦 编辑商品 <small style="font-weight:400">· {{ product_edit.product_name }}</small></h1>
+        <div class="sc-mode-actions" style="display:flex;gap:8px;align-items:center">
+            <a class="btn btn-mini" href="/client/products">← 返回商品库</a>
+        </div>
+    </div>
+    <div class="sc-tipbar" id="smartTipbar">
+        当前正在编辑【商品模板】{{ product_edit.product_name }}：这里保存的智能体 / 话术 / 模型 / 音色，只存进商品库，
+        不影响任何设备的实时配置。改完点「💾 保存修改」写回该商品。
+    </div>
+    {% else %}
+    <!-- 顶部：标题 + 智能/专家模式天蓝开关（参考 maihuoji.cn 单页 + 开关，2026-09-02） -->
+    <div class="sc-header">
+        <h1>▤ 直播话术配置</h1>
+        {% if active_dev %}
+        <div class="sc-mode-switch" title="{% if cfg and cfg.status == 'done' %}在智能一键生成与专家逐项微调之间切换{% else %}请先走完智能三步生成后，再开启专家模式逐项微调{% endif %}">
+            <span>智能模式</span>
+            <button type="button" class="switch off{% if not (cfg and cfg.status == 'done') %} disabled{% endif %}"
+                    id="modeSwitch" onclick="toggleExpertMode()"
+                    {% if not (cfg and cfg.status == 'done') %}disabled{% endif %}></button>
+            <span>专家模式</span>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- 顶部蓝色提示条（av65c 对齐参考站 maihuoji.cn：智能/专家两模式均显示同一条文案，不随模式切换） -->
+    <div class="sc-tipbar" id="smartTipbar">
+        选择销售模式、填写产品信息，一键生成智能体+话术配置。专家模式可逐项微调。
+    </div>
+    {% endif %}
+
+    {% if not active_dev and not product_mode %}
+    <div class="alert alert-warning">
+        <b>你还没有绑定设备。</b>请先到 <a href="/client/bind-device">设备管理</a> 激活设备，再回来配置话术。
+    </div>
+    {% else %}
+
+    {% if devices|length > 1 %}
+    <div class="device-tabs" style="margin-bottom:14px">
+        {% for d in devices %}
+        <a class="device-tab {% if d.id == active_dev.id %}active{% endif %}" href="/client/speech-config?device_id={{ d.id }}">
+            📟 {{ d.device_id }}{% if d.hardware_model %} <small>· {{ d.hardware_model }}</small>{% endif %}
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- ========== 智能模式：步骤条（商品编辑态隐藏，仅渲染供专家 JS 引用）========== -->
+    <div id="smartMode"{% if product_mode %} style="display:none"{% endif %}>
+    <div class="sc-stepper">
+        <div class="sc-step active" data-step="1">
+            <span class="step-num">1</span><span>选择模式</span>
+        </div>
+        <div class="sc-step-line"></div>
+        <div class="sc-step" data-step="2">
+            <span class="step-num">2</span><span>填写信息</span>
+        </div>
+        <div class="sc-step-line"></div>
+        <div class="sc-step" data-step="3">
+            <span class="step-num">3</span><span>一键开播</span>
+        </div>
+    </div>
+
+    <!-- ========== 第 1 步：选择销售模式 ========== -->
+    <div class="sc-step-panel active" id="step1">
+        <div class="sc-section">
+            <h2>🚀 选择销售模式</h2>
+            <div class="sc-mode-cards">
+                {% for key, m in sales_modes.items() %}
+                <div class="sc-mode-card {% if cfg and cfg.sales_mode == key %}selected{% elif not cfg and loop.first %}selected{% endif %}"
+                     data-mode="{{ key }}" onclick="selectMode(this)">
+                    <div class="icon">{{ m.icon }}</div>
+                    <div class="name">{{ m.name }}</div>
+                    <div class="scene">
+                        {% if key == 'retail' %}食品生鲜、日用百货、服装鞋帽、数码家电
+                        {% elif key == 'local' %}酒店、餐饮、驾校、足浴、景区、KTV
+                        {% else %}纯聊天、陪伴、服务介绍等无商品场景
+                        {% endif %}
+                    </div>
+                    <div class="tags">
+                        {% if key == 'retail' %}
+                        <span class="tag">卖货转化</span><span class="tag">产品卖点</span><span class="tag">价格引导</span>
+                        {% elif key == 'local' %}
+                        <span class="tag">到店引流</span><span class="tag">团购引导</span><span class="tag">门店介绍</span>
+                        {% else %}
+                        <span class="tag">服务介绍</span><span class="tag">互动陪伴</span><span class="tag">品牌传播</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            <div class="sc-compliance">
+                合规基座自动生效：极限词、违规词、医疗养生、金融宗教等 10 类合规红线已内置于系统基座，无需重复配置。
+            </div>
+            <div class="sc-step-foot">
+                <button class="btn btn-next" onclick="goStep(2)">下一步 →</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== 第 2 步：填写信息 ========== -->
+    <div class="sc-step-panel" id="step2">
+        <!-- 门店信息区：仅 local 模式显示（参考站模式联动） -->
+        <div class="sc-section" id="storeSection" style="display:none">
+            <h2>📍 门店信息</h2>
+            <div class="sc-field">
+                <label class="title">门店地址<span class="req">*</span></label>
+                <input type="text" id="fStoreAddress" maxlength="256" value="{{ cfg.store_address if cfg else '' }}"
+                       placeholder="如：乌鲁木齐市沙依巴克区克拉玛依东路 88 号">
+                <div class="hint">将写进话术，引导观众到店消费。</div>
+            </div>
+            <div class="sc-field">
+                <label class="title">营业时间</label>
+                <input type="text" id="fBusinessHours" maxlength="128" value="{{ cfg.business_hours if cfg else '' }}"
+                       placeholder="如：周一至周日 10:00-22:00">
+            </div>
+            <div class="sc-field">
+                <label class="title">服务套餐（选填）</label>
+                <div class="pkg-table-wrap">
+                    <table class="sc-link-table" id="pkgTable">
+                        <thead>
+                            <tr><th class="col-name">套餐名称</th><th class="col-price">价格信息</th><th class="col-promo">优惠活动（选填）</th><th class="col-act"></th></tr>
+                        </thead>
+                        <tbody id="pkgRows">
+                            {% set _pkgs = (cfg.local_packages_json | from_json) if cfg and cfg.local_packages_json else [] %}
+                            {% if not _pkgs %}{% set _pkgs = [{'name':'','price':'','promo':''}] %}{% endif %}
+                            {% for pk in _pkgs %}
+                            <tr>
+                                {% if pk is mapping %}
+                                <td><input type="text" name="pkg_name" value="{{ pk.name or '' }}" maxlength="64" placeholder="如：经典洗剪吹"></td>
+                                <td><input type="text" name="pkg_price" value="{{ pk.price or '' }}" maxlength="32" placeholder="如：39.9 元"></td>
+                                <td><input type="text" name="pkg_promo" value="{{ pk.promo or '' }}" maxlength="128" placeholder="如：新客立减 10 元"></td>
+                                {% else %}
+                                <td><input type="text" name="pkg_name" value="{{ pk or '' }}" maxlength="64" placeholder="如：经典洗剪吹"></td>
+                                <td><input type="text" name="pkg_price" value="" maxlength="32" placeholder="如：39.9 元"></td>
+                                <td><input type="text" name="pkg_promo" value="" maxlength="128" placeholder="如：新客立减 10 元"></td>
+                                {% endif %}
+                                <td><button type="button" class="act-btn del" onclick="this.closest('tr').remove()">×</button></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <button type="button" class="btn btn-mini" onclick="addPkgRow()">+ 添加套餐</button>
+            </div>
+        </div>
+
+        <div class="sc-section" id="productSection">
+            <h2>📝 产品信息</h2>
+
+            <div class="sc-field">
+                <label class="title">角色名称<span class="req">*</span><span class="counter"><span id="cntRoleName">0</span> / 20</span></label>
+                <input type="text" id="fRoleName" maxlength="20"
+                       value="{{ cfg.role_name if cfg else '' }}"
+                       placeholder="给它起个名字，例如：新疆水果哥">
+            </div>
+
+            <div class="sc-field">
+                <label class="title"><span id="spLabel">卖点/款式/优势</span><span class="counter"><span id="cntSP">0</span> / 500</span></label>
+                <textarea id="fSellingPoints" maxlength="500" rows="3"
+                          placeholder="如：新疆阿克苏苹果，糖心率 95% 以上，自然成熟不催熟，顺丰冷链包邮"
+                          oninput="document.getElementById('cntSP').textContent=this.value.length">{{ cfg.selling_points if cfg else '' }}</textarea>
+                <div class="hint" id="spHint">用自然语言描述，系统将自动提取关键信息生成角色提示词。</div>
+            </div>
+
+            <div class="sc-field" id="linkField">
+                <label class="title">产品链接</label>
+                <table class="sc-link-table">
+                    <thead>
+                        <tr><th class="col-idx"></th><th class="col-name">产品名称</th><th class="col-price">价格信息</th><th class="col-promo">促销活动（选填）</th><th class="col-act"></th></tr>
+                    </thead>
+                    <tbody id="linkRows">
+                        {% set _pl = (cfg.product_links_json | from_json) if cfg and cfg.product_links_json else [] %}
+                        {% if not _pl %}{% set _pl = [{}] %}{% endif %}
+                        {% for p in _pl %}
+                        <tr>
+                            <td class="link-idx">{{ loop.index }}号链接</td>
+                            <td><input type="text" name="link_name" value="{{ p.name or '' }}" placeholder="如：东北五常大米" maxlength="64"></td>
+                            <td><input type="text" name="link_price" value="{{ p.price or '' }}" placeholder="5斤装 39.9元" maxlength="32"></td>
+                            <td><input type="text" name="link_promo" value="{{ p.promo or '' }}" placeholder="如：买2送1" maxlength="128"></td>
+                            <td><button type="button" class="act-btn del" onclick="delLinkRow(this)">×</button></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <button type="button" class="btn btn-mini" onclick="addLinkRow()">+ 添加产品链接</button>
+            </div>
+
+            <div class="sc-field" id="asField">
+                <label class="title" id="asFieldTitle">售后政策</label>
+                <div class="sc-radio-row" id="asRadioRow">
+                    {% for key, label, _desc in after_sales_options %}
+                    <label data-as="{{ key }}">
+                        <input type="radio" name="after_sales" value="{{ key }}"
+                               {% if (cfg and cfg.after_sales == key) or (not cfg and loop.first) %}checked{% endif %}
+                               onchange="toggleCustomAS(this)">
+                        {{ label }}
+                    </label>
+                    {% endfor %}
+                </div>
+                <textarea id="fCustomAS" maxlength="256" rows="2"
+                          placeholder="选择「自定义」时填写售后政策，如：7 天无理由 + 1 年质保 + 顺丰包邮"
+                          style="margin-top:8px;display:none">{{ cfg.custom_after_sales if cfg else '' }}</textarea>
+            </div>
+        </div>
+
+        <!-- av88：原 av76 的「条数设置」控件已移除，生成按固定默认（防冷场 10 / 关键词 5），见 speech_config_gen DEFAULT_* -->
+        <div class="sc-section">
+            <h2>🎙️ 人设与音色</h2>
+            <label class="title" style="display:block;margin-bottom:10px">人设语气</label>
+            <div class="sc-tone-cards">
+                {% for key, t in tone_prompts.items() %}
+                <div class="sc-tone-card {% if cfg and cfg.tone == key %}selected{% elif not cfg and loop.first %}selected{% endif %}"
+                     data-tone="{{ key }}" onclick="selectTone(this)">
+                    <div class="icon">{{ t.icon }}</div>
+                    <div class="name">{{ t.name }}</div>
+                    <div class="desc">{{ t.desc }}</div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <div class="sc-voice-row">
+                <span style="font-size:14px;color:#4b5563;font-weight:600">音色选择</span>
+                <!-- 蓝色横条卡片：左侧当前音色名（大字）+ 右侧「选择音色」按钮 -->
+                <div class="sc-voice-pick-bar" onclick="openVoiceModal()">
+                    <div class="sc-voice-cur">
+                        <span class="sc-voice-cur-name" id="curVoiceName">{{ cur_voice_name }}</span>
+                    </div>
+                    <button type="button" class="btn btn-primary sc-voice-pick-btn">选择音色</button>
+                </div>
+                <div class="sc-voice-hint">如需克隆自己的音色，可前往侧边栏「声音复刻」功能</div>
+                <input type="hidden" id="fVoiceId" value="{{ cfg.voice_id if cfg else '' }}">
+            </div>
+        </div>
+
+        <div class="sc-step-foot">
+            <button class="btn btn-prev" onclick="goStep(1)">← 上一步</button>
+            <button class="btn btn-next" id="btnGenerate" onclick="doGenerate()">🚀 一键生成</button>
+        </div>
+    </div>
+
+    <!-- ========== 第 3 步：一键开播 ========== -->
+    <div class="sc-step-panel" id="step3">
+        <!-- 一键开播卡片（参考站 1:1：标题栏（含添加直播间按钮）+ 直播间卡片网格 + 开播按钮） -->
+        <div class="sc-golive-card" id="goLiveCard">
+            <div class="sc-golive-head">
+                <div class="sc-golive-head-text">
+                    <div class="sc-golive-title" id="goLiveTitle">🎉 配置就绪，可以直接开播了！</div>
+                    <div class="sc-golive-sub" id="goLiveSub">智能体 + 导播配置已自动生成，可直接开播（直播间可选）</div>
+                </div>
+                <button type="button" class="sc-golive-add-btn" id="btnAddRoomTop"
+                        onclick="openAddRoom()">＋ 添加直播间</button>
+            </div>
+            <div class="sc-golive-rooms" id="scRoomList">
+                <!-- JS 动态渲染：每个 .sc-room-card（可单选） -->
+            </div>
+            <div class="sc-golive-empty-hint" id="scRoomEmpty" style="display:none">
+                还没有直播间，点击右上角「＋ 添加直播间」添加一个
+            </div>
+            <div class="sc-golive-foot">
+                <button class="sc-golive-btn disabled" id="btnGoLive" onclick="toggleGoLive()" disabled>开播</button>
+            </div>
+            <div style="text-align:center;margin-top:14px;">
+                <a href="javascript:void(0)" onclick="goExpertFromGoLive()" style="color:#fff;font-size:13px;opacity:.92;text-decoration:underline;">进入专家模式，微调配置详情 →</a>
+            </div>
+        </div>
+
+        <div class="sc-done-banner">
+            <span class="icon">✅</span>
+            <div>
+                <div class="title">配置已生成</div>
+                <div class="sub">已为设备 <b>{{ active_dev.device_id }}</b> 生成 <span id="cntScripts">0</span> 条话术。可在「专家模式」逐项微调。</div>
+            </div>
+            <button class="btn btn-primary" style="margin-left:auto" onclick="location.reload()">↻ 重新生成</button>
+        </div>
+
+        <div class="sc-expert-summary" id="cfgSummary">
+            <h3>📋 当前配置</h3>
+            <div class="row">角色：<b id="sumRole">-</b></div>
+            <div class="row">销售模式：<b id="sumMode">-</b> · 人设语气：<b id="sumTone">-</b></div>
+            <div class="row" id="sumStoreRow" style="display:none">门店：<b id="sumStore">-</b></div>
+            <div class="row">售后政策：<b id="sumAS">-</b></div>
+            <div class="row">音色：<b id="sumVoice">-</b></div>
+            <div class="row">人设提示词：<textarea id="sumPersona" rows="3" style="width:100%;margin-top:6px;padding:8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px;font-family:inherit"></textarea></div>
+            <div style="margin-top:8px">
+                <button class="btn btn-mini btn-primary" onclick="saveExpertSummary()">💾 保存修改</button>
+            </div>
+        </div>
+
+        <!-- av89：第 3 步原话术逐条编辑列表已移除，统一改到「专家模式 → 话术配置」下维护；上方横幅计数与「当前配置」概要保留。 -->
+
+        <div class="sc-step-foot">
+            <button class="btn btn-prev" onclick="goStep(2)">← 返回修改</button>
+        </div>
+    </div>
+
+    </div><!-- /smartMode -->
+
+    <!-- ============================================================
+         专家模式（参考站 maihuoji.cn 1:1，2026-09-02 av55）
+         单页 + 顶部天蓝开关切换。三 tab：智能体(agent)/话术(plan)/模型(model)
+         话术 tab 内：左导航(三组 11 模块) + 右侧 config-card 编辑器（JS 动态渲染）
+         ============================================================ -->
+    {% if plan_ctx and plan_ctx.plan %}
+    <div id="expertMode" class="ex-wrap">
+        <!-- 专家区顶部 tab 栏 -->
+        <div class="ex-expert-tab-bar-wrap">
+            <div class="ex-expert-tab-bar" role="tablist">
+                <button type="button" class="ex-expert-tab-item active" data-tab="agent"
+                        onclick="exTab('agent')">🤖 智能体</button>
+                <button type="button" class="ex-expert-tab-item" data-tab="plan"
+                        onclick="exTab('plan')">📋 话术配置</button>
+                <button type="button" class="ex-expert-tab-item" data-tab="model"
+                        onclick="exTab('model')">🧠 模型</button>
+            </div>
+            <div class="ex-expert-tab-actions">
+                {% if not product_mode %}
+                <button type="button" class="ex-btn ex-btn-success" onclick="exSaveToProduct()" title="把当前智能体/话术/模型/音色整套参数存为一个商品模板，供以后一键复用">📦 保存到商品库</button>
+                {% endif %}
+                <button type="button" class="ex-btn" onclick="exExport()">⬇ 导出</button>
+                <button type="button" class="ex-btn" onclick="exImport()">⬆ 导入</button>
+                <button type="button" class="ex-btn ex-btn-primary" onclick="exSave()">💾 保存修改</button>
+            </div>
+        </div>
+
+        <!-- ======== tab1 智能体（agent）：角色提示词 ======== -->
+        <div class="ex-tab-panel" id="exTabAgent" style="display:block">
+            <div class="ex-config-card">
+                <div class="ex-card-title"><span class="ex-title-icon">🎭</span>角色提示词
+                    <span class="ex-kv" id="exPromptCount" style="margin-left:8px;">0字</span>
+                </div>
+                <div class="ex-field">
+                    <div style="color:#e02e24;font-size:12.5px;margin-bottom:8px;font-weight:600;">隔行内容由系统一键生成后自动写入的配置，这里不需要再直接修改，以免影响效果！</div>
+                    <textarea id="exAgentPrompt" class="ex-prompt-textarea"
+                              placeholder="例：你是直播间的热情主播，擅长用接地气的语言介绍新疆特产……">{{ plan_ctx.system_prompt }}</textarea>
+                    <div class="ex-hint-text">{% if product_mode %}此段为商品的「角色提示词」，由保存前的智能向导一键生成后写入；此处可微调，点「💾 保存修改」写回商品模板。{% else %}由「智能模式」一键生成自动填充（【角色与任务】【语气与用词】【产品信息】【互动与节奏细节】四段结构）；保存后对设备对话生效。如需整体重写，请回「智能模式」点「一键生成」。{% endif %}</div>
+                </div>
+            </div>
+
+            <!-- av97：防刷屏名单（设备级） -->
+            <div class="ex-config-card">
+                <div class="ex-card-title"><span class="ex-title-icon">🛡️</span>防刷屏名单
+                    <span class="ex-kv" id="exFloodCount" style="margin-left:8px;">0个</span>
+                </div>
+                <div class="ex-field">
+                    <textarea id="exFloodNames" class="ex-prompt-textarea" style="min-height:120px"
+                              oninput="exUpdateFloodCount()"
+                              placeholder="一行一个昵称，例如：&#10;小王助理&#10;运营-阿伟&#10;助播梅梅">{{ flood_filter_names }}</textarea>
+                    <div class="ex-hint-text">
+                        {% if product_mode %}⚠️ 此名单为<b>设备级</b>配置（不随商品模板走）。请到「设备直播配置 → 专家模式 → 智能体」里设置。{% else %}名单里的账号（商家本人、运营、助播）发言会照常显示在直播间，但<b>不会触发 AI 应答</b>，避免自己人刷屏打断讲解。<br>支持换行、逗号、顿号分隔，一行一个最清楚。<br>另有自动兜底：<b>同一昵称 60 秒内发言 ≥ 8 条</b>也会被自动过滤，不必手动加。{% endif %}
+                    </div>
+                    {% if not product_mode %}
+                    <div class="ex-btn-row" style="margin-top:12px">
+                        <button type="button" class="ex-btn ex-btn-primary" onclick="exSaveFloodNames()">💾 保存名单</button>
+                        <button type="button" class="ex-btn" onclick="exReloadFloodNames()">↻ 重新载入</button>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- ======== tab2 话术配置（plan）：左导航 + 右编辑器 ======== -->
+        <div class="ex-tab-panel" id="exTabPlan" style="display:none">
+            <div class="ex-expert-content-area">
+                <!-- 左导航：三组 11 模块（来自 plan_ctx.plan_groups） -->
+                <div class="ex-expert-left-nav" id="exPlanNav">
+                    {% for group in plan_ctx.plan_groups %}
+                    <div class="ex-nav-group-label">{{ group.label }}</div>
+                    {% for item in group['items'] %}
+                    <div class="ex-expert-nav-item"
+                         data-modkey="{{ item.key }}" onclick="exNav(this)">
+                        <div class="ex-nav-item-info">
+                            <span class="ex-nav-item-ic">{{ item.icon }}</span>
+                            <span class="ex-nav-item-name">{{ item.label }}</span>
+                        </div>
+                        {% if item.switch %}
+                        <label class="ex-switch ex-nav-switch{% if plan_ctx.plan.get(item.switch) %} on{% endif %}"
+                               title="{{ item.label }}开关" onclick="exNavSwitch('{{ item.switch }}', this, event)"></label>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                    {% endfor %}
+                </div>
+                <!-- 右侧：动态渲染 11 模块 config-card -->
+                <div class="ex-expert-right-panel" id="exPlanPanel">
+                    <div style="color:#94a3b8;font-size:13px;text-align:center;padding:60px 0">加载中…</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ======== tab3 模型（model）：大模型 + 音色 双卡 ======== -->
+        <div class="ex-tab-panel" id="exTabModel" style="display:none">
+            <div class="ex-model-config-grid">
+                <!-- 大模型卡（蓝） -->
+                <div class="ex-mc-card ex-mc--blue">
+                    <div class="ex-mc-card-header">
+                        <span class="ex-mc-card-icon">🤖</span>
+                        <span class="ex-mc-card-title">对话大模型</span>
+                    </div>
+                    <div class="ex-mc-card-desc">设备收到的弹幕由该模型实时回复，与「智能模式」模型一致</div>
+                    <div class="ex-mc-field">
+                        <label class="ex-mc-label">服务商
+                            <span class="ex-mc-label-sub">（自动 = 平台默认路由）</span>
+                        </label>
+                        <select class="ex-select" style="width:100%" id="exLlmPid">
+                            <option value="__auto__">🤖 自动</option>
+                            {% for p in llm_providers %}
+                            <option value="{{ p.id }}">{{ p.name }}{% if p.provider_kind %}（{{ p.provider_kind }}）{% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="ex-mc-field">
+                        <label class="ex-mc-label">模型名称 <span class="ex-mc-label-sub">（可手填，如 gpt-4o-mini / doubao-pro）</span></label>
+                        <input type="text" class="ex-input" style="width:100%" id="exLlmModel"
+                               placeholder="留空则使用服务商默认模型">
+                    </div>
+                </div>
+                <!-- 音色卡（紫） -->
+                <div class="ex-mc-card ex-mc--violet">
+                    <div class="ex-mc-card-header">
+                        <span class="ex-mc-card-icon">🎤</span>
+                        <span class="ex-mc-card-title">播报音色</span>
+                    </div>
+                    <div class="ex-mc-card-desc">设备回答弹幕时使用的 TTS 音色，选好后即时生效</div>
+                    <div class="ex-mc-field">
+                        <label class="ex-mc-label">当前音色</label>
+                        <div class="ex-voice-current-row">
+                            <span class="ex-voice-name" id="exVoiceName">{{ cur_voice_name }}</span>
+                            <button type="button" class="ex-voice-pick-btn" onclick="openVoiceModal('expert')">更换音色</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div style="margin-top:20px;text-align:right">
+                <button type="button" class="ex-btn ex-btn-primary" onclick="exSaveModel()">保存模型设置</button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+    {% endif %}
+</div>
+
+<!-- ========== 生成中弹窗 ========== -->
+<div class="sc-gen-mask" id="genMask">
+    <div class="sc-gen-modal">
+        <div class="sc-spinner"></div>
+        <div class="sc-gen-title">正在生成话术配置</div>
+        <div class="sc-gen-sub" id="genSub">AI 正在生成角色与话术，通常需 1 分钟左右，请耐心等待，勿关闭或刷新本页…</div>
+        <div class="sc-gen-steps">
+            <span class="dot on" id="dot1"></span><span class="label on" id="lbl1">分析产品信息</span>
+            <span class="sep">———</span>
+            <span class="dot" id="dot2"></span><span class="label" id="lbl2">AI生成话术</span>
+            <span class="sep">———</span>
+            <span class="dot" id="dot3"></span><span class="label" id="lbl3">写入配置</span>
+        </div>
+    </div>
+</div>
+
+<!-- ========== 音色选择弹窗（参考站 1:1：三栏 + 搜索 + 头像卡片 + 底部双按钮） ========== -->
+<div class="vm-mask" id="voiceModal">
+    <div class="vm-modal">
+        <!-- 顶部：标题 + 关闭 -->
+        <div class="vm-head">
+            <h3>选择音色</h3>
+            <button class="vm-close" type="button" onclick="cancelVoice()">×</button>
+        </div>
+
+        <!-- 搜索框 -->
+        <div class="vm-search">
+            <span class="vm-search-icon">🔍</span>
+            <input type="text" id="voiceSearchInput" placeholder="搜索音色名称" oninput="onVoiceSearch()">
+        </div>
+
+        <!-- 三栏：左侧分类 / 中间网格 / 右侧详情 -->
+        <div class="vm-body">
+            <!-- 左侧分类侧栏 -->
+            <div class="vm-sidebar" id="voiceCatSidebar">
+                <div class="vm-cat active" data-cat="my" onclick="switchVoiceCat(this)">
+                    <span class="vm-cat-label">我的复刻</span>
+                    <span class="vm-cat-num" id="cntMyClone">0</span>
+                </div>
+                <div class="vm-cat" data-cat="all" onclick="switchVoiceCat(this)">
+                    <span class="vm-cat-label">全部音色</span>
+                    <span class="vm-cat-num" id="cntAll">0</span>
+                </div>
+                <div class="vm-cat" data-cat="带货" onclick="switchVoiceCat(this)">
+                    <span class="vm-cat-label">直播带货</span>
+                    <span class="vm-cat-num" id="cntSale">0</span>
+                </div>
+                <div class="vm-cat" data-cat="陪伴" onclick="switchVoiceCat(this)">
+                    <span class="vm-cat-label">社交陪伴</span>
+                    <span class="vm-cat-num" id="cntCompanion">0</span>
+                </div>
+                <div class="vm-cat" data-cat="zh" onclick="switchVoiceCat(this)">
+                    <span class="vm-cat-label">中文</span>
+                    <span class="vm-cat-num" id="cntZh">0</span>
+                </div>
+            </div>
+
+            <!-- 中间卡片网格（每行 2 张，由 JS 渲染） -->
+            <div class="vm-grid-wrap">
+                <div class="vm-grid" id="voiceGrid"></div>
+                <div class="vm-empty" id="voiceGridEmpty" style="display:none">
+                    <div class="vm-empty-icon">🔍</div>
+                    <div>暂无符合条件的音色</div>
+                </div>
+            </div>
+
+            <!-- 右侧详情面板 -->
+            <div class="vm-detail">
+                <div class="vm-detail-empty" id="voiceDetailEmpty">
+                    <div class="vm-detail-mic">🎤</div>
+                    <div class="vm-detail-tip">选择音色后<br>在此查看详情</div>
+                </div>
+                <div class="vm-detail-info" id="voiceDetailInfo" style="display:none">
+                    <div class="vm-detail-avatar" id="detailAvatar"></div>
+                    <div class="vm-detail-name" id="detailName"></div>
+                    <div class="vm-detail-sub" id="detailSub"></div>
+                    <button type="button" class="vm-detail-preview" id="detailPreviewBtn"
+                            onclick="vmPreviewDetail()">▶ 试听</button>
+                    <div class="vm-detail-preview-note" id="detailPreviewNote"></div>
+                    <div class="vm-detail-divider"></div>
+                    <div class="vm-detail-row"><span class="lbl">类型</span><span class="val" id="detailType">-</span></div>
+                    <div class="vm-detail-row"><span class="lbl">性别</span><span class="val" id="detailGender">-</span></div>
+                    <div class="vm-detail-row"><span class="lbl">语言</span><span class="val" id="detailLang">-</span></div>
+                    <div class="vm-detail-row"><span class="lbl">标签</span><span class="val" id="detailTags">-</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 底部：取消 + 确定 -->
+        <div class="vm-foot">
+            <button class="btn btn-cancel" type="button" onclick="cancelVoice()">取消</button>
+            <button class="btn btn-primary" type="button" onclick="confirmVoice()">确定</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========== 添加直播间弹窗（参考站：虚框按钮弹出小表单） ========== -->
+<div class="sc-room-modal-mask" id="addRoomModal">
+    <div class="sc-room-modal">
+        <div class="sc-room-modal-title">添加直播间</div>
+        <div class="sc-room-modal-row">
+            <label>直播平台</label>
+            <select id="addRoomPlatform">
+                <option value="douyin">🎵 抖音</option>
+                <option value="kuaishou" disabled>🎬 快手（即将开放）</option>
+                <option value="wechat" disabled>📹 视频号（即将开放）</option>
+            </select>
+        </div>
+        <div class="sc-room-modal-row">
+            <label>直播间名称（≤30 字）</label>
+            <input type="text" id="addRoomName" maxlength="30" placeholder="如：新疆特产旗舰店">
+        </div>
+        <div class="sc-room-modal-row">
+            <label>房间号（4~20 位纯数字）</label>
+            <input type="text" id="addRoomNumber" inputmode="numeric" placeholder="如 735123456789">
+        </div>
+        <div class="sc-room-modal-tip" id="addRoomTip"></div>
+        <div class="sc-room-modal-foot">
+            <button class="btn-mini" type="button" onclick="closeAddRoom()">取消</button>
+            <button class="btn-mini primary" type="button" id="addRoomSaveBtn" onclick="saveAddRoom()">保存</button>
+        </div>
+    </div>
+</div>
+
+<!-- 音色原始数据（JSON，供 JS 渲染用） -->
+<script id="voiceDataScript" type="application/json">
+{
+    "clones": {{ voice_clones|tojson }},
+    "voices": {{ voice_options|tojson }},
+    "current_id": {{ (cfg.voice_id if cfg and cfg.voice_id else (product_edit.voice_id if product_edit and product_edit.voice_id else ''))|tojson }}
+}
+</script>
+
+<script>
+var DEVICE_ID = {{ active_dev.id if active_dev else 0 }};
+var HAS_CFG = {{ 'true' if cfg and cfg.status == 'done' else 'false' }};
+/* ---- 商品编辑态标识（2026-09-03）：>0 时本页在编辑商品库某商品，保存一律走商品路由，绝不写设备 ---- */
+var PRODUCT_MODE = {{ 'true' if product_mode else 'false' }};
+var PRODUCT_ID = {{ product_edit.id if product_edit else 0 }};
+
+// ---- 角色名称/卖点字符计数 ----
+(function () {
+    var rn = document.getElementById('fRoleName');
+    var cnt = document.getElementById('cntRoleName');
+    if (rn && cnt) {
+        cnt.textContent = rn.value.length;
+        rn.addEventListener('input', function () { cnt.textContent = this.value.length; });
+    }
+    var sp = document.getElementById('fSellingPoints');
+    var spCnt = document.getElementById('cntSP');
+    if (sp && spCnt) {
+        spCnt.textContent = sp.value.length;
+    }
+    // 自定义售后显示控制
+    var checked = document.querySelector('input[name=after_sales]:checked');
+    if (checked) toggleCustomAS(checked);
+})();
+// 注：模式联动 UI 初始化（原 av48 放 IIFE 内）必须延后到 AFTER_SALES_BY_MODE/AS_LABELS
+// var 赋值完成之后执行，否则 applyModeUI→applyAfterSalesForMode 访问 undefined 会抛异常，
+// 中断整个顶层 <script>，导致 GO_LIVE/VOICE_DATA/EX_STATE 等后续 var 全部未赋值（真 bug）。
+
+// ---- 第 1 步：选销售模式 ----
+function selectMode(card) {
+    document.querySelectorAll('.sc-mode-card').forEach(function (c) { c.classList.remove('selected'); });
+    card.classList.add('selected');
+    applyModeUI();
+}
+
+// ---- 模式联动 UI（av48，参考站 1:1）----
+// retail：产品区完整 + 售后(7天无理由±运费险/自定义)
+// local：+门店信息区（套餐三列表）；售后=核销方式(到店核销/支持配送/核销与配送/自定义)
+// no_product：-门店区 -产品链接，卖点改「直播间主题/互动方向」，-售后区
+var AFTER_SALES_BY_MODE = {
+    retail: ['seven_return_freight', 'seven_return', 'custom'],
+    local: ['store_pickup', 'delivery', 'both', 'custom'],
+    no_product: [],
+};
+var AS_LABELS = {
+    seven_return_freight: '7天无理由+运费险',
+    seven_return: '7天无理由（无运费险）',
+    store_pickup: '到店核销',
+    delivery: '支持配送',
+    both: '核销与配送',
+    none: '无售后',
+    custom: '自定义',
+};
+// 模式联动 UI 初始化（av48）：此时 AFTER_SALES_BY_MODE/AS_LABELS 已就绪，
+// applyModeUI 可安全执行（回显已有配置时按已存模式渲染第 2 步）
+(function () {
+    if (typeof applyModeUI === 'function' && document.querySelector('.sc-mode-card.selected')) {
+        applyModeUI();
+    }
+})();
+function currentMode() {
+    var sel = document.querySelector('.sc-mode-card.selected');
+    return sel ? sel.dataset.mode : 'retail';
+}
+function applyModeUI() {
+    var mode = currentMode();
+    var storeSec = document.getElementById('storeSection');
+    var linkField = document.getElementById('linkField');
+    var spLabel = document.getElementById('spLabel');
+    var spInput = document.getElementById('fSellingPoints');
+    var spHint = document.getElementById('spHint');
+    var asField = document.getElementById('asField');
+    var asFieldTitle = document.getElementById('asFieldTitle');
+    var productH2 = document.getElementById('productSection').querySelector('h2');
+
+    if (storeSec) storeSec.style.display = (mode === 'local') ? '' : 'none';
+    if (linkField) linkField.style.display = (mode === 'no_product' || mode === 'local') ? 'none' : '';
+    // 产品区标题：retail=产品信息 / local=服务信息 / no_product=直播间信息
+    if (productH2) {
+        if (mode === 'local') productH2.textContent = '📝 服务信息';
+        else if (mode === 'no_product') productH2.textContent = '📝 直播间信息';
+        else productH2.textContent = '📝 产品信息';
+    }
+    // 售后区标题与显隐：no_product 无售后区；local=核销方式；retail=售后政策
+    if (asField && asFieldTitle) {
+        if (mode === 'no_product') { asField.style.display = 'none'; }
+        else { asField.style.display = ''; asFieldTitle.textContent = (mode === 'local') ? '核销方式' : '售后政策'; }
+    }
+
+    if (mode === 'no_product') {
+        if (spLabel) spLabel.textContent = '直播间主题 / 互动方向';
+        if (spInput) spInput.placeholder = '如：情感唠嗑、职场干货分享、粉丝答疑';
+        if (spHint) spHint.textContent = '无商品模式下必填，AI 将围绕主题生成互动话术。';
+    } else if (mode === 'local') {
+        if (spLabel) spLabel.textContent = '服务描述';
+        if (spInput) spInput.placeholder = '如：10 年老店、技师从业 8 年、全程无菌操作';
+        if (spHint) spHint.textContent = '用自然语言描述，系统将自动提取关键信息生成角色提示词。';
+    } else {
+        if (spLabel) spLabel.textContent = '卖点、款式或样式、优势';
+        if (spInput) spInput.placeholder = '如：新疆阿克苏苹果，糖心率 95% 以上，自然成熟不催熟，顺丰冷链包邮';
+        if (spHint) spHint.textContent = '用自然语言描述，系统将自动提取关键信息生成角色提示词。';
+    }
+    applyAfterSalesForMode(mode);
+}
+function applyAfterSalesForMode(mode) {
+    var visible = AFTER_SALES_BY_MODE[mode] || AFTER_SALES_BY_MODE.retail;
+    var row = document.getElementById('asRadioRow');
+    if (!row) return;
+    var firstVisible = null;
+    row.querySelectorAll('label[data-as]').forEach(function (lab) {
+        var key = lab.dataset.as;
+        var show = visible.indexOf(key) >= 0;
+        lab.classList.toggle('hidden', !show);
+        if (show && !firstVisible) firstVisible = key;
+    });
+    // 当前选中项不在可见集合 → 自动切到该模式默认项
+    var checked = row.querySelector('input[name=after_sales]:checked');
+    if (!checked || visible.indexOf(checked.value) < 0) {
+        var target = row.querySelector('input[name=after_sales][value="' + firstVisible + '"]');
+        if (target) { target.checked = true; toggleCustomAS(target); }
+    }
+}
+function addPkgRow() {
+    var tbody = document.getElementById('pkgRows');
+    if (!tbody) return;
+    var tr = document.createElement('tr');
+    tr.innerHTML = '<td><input type="text" name="pkg_name" maxlength="64" placeholder="如：经典洗剪吹"></td>'
+        + '<td><input type="text" name="pkg_price" maxlength="32" placeholder="如：39.9 元"></td>'
+        + '<td><input type="text" name="pkg_promo" maxlength="128" placeholder="如：新客立减 10 元"></td>'
+        + '<td><button type="button" class="act-btn del" onclick="this.closest(\'tr\').remove()">×</button></td>';
+    tbody.appendChild(tr);
+    tr.querySelector('input').focus();
+}
+
+function selectTone(card) {
+    document.querySelectorAll('.sc-tone-card').forEach(function (c) { c.classList.remove('selected'); });
+    card.classList.add('selected');
+}
+
+function toggleCustomAS(radio) {
+    var ta = document.getElementById('fCustomAS');
+    if (!ta) return;
+    if (radio.value === 'custom') { ta.style.display = 'block'; ta.required = true; }
+    else { ta.style.display = 'none'; ta.required = false; }
+}
+
+function addLinkRow() {
+    var tbody = document.getElementById('linkRows');
+    if (!tbody) return;
+    var tr = document.createElement('tr');
+    var n = tbody.querySelectorAll('tr').length + 1;
+    tr.innerHTML = '<td class="link-idx">' + n + '号链接</td>'
+        + '<td><input type="text" name="link_name" placeholder="如：东北五常大米" maxlength="64"></td>'
+        + '<td><input type="text" name="link_price" placeholder="5斤装 39.9元" maxlength="32"></td>'
+        + '<td><input type="text" name="link_promo" placeholder="如：买2送1" maxlength="128"></td>'
+        + '<td><button type="button" class="act-btn del" onclick="delLinkRow(this)">×</button></td>';
+    tbody.appendChild(tr);
+    renumberLinks();
+    tr.querySelector('input').focus();
+}
+function delLinkRow(btn) {
+    btn.closest('tr').remove();
+    renumberLinks();
+}
+function renumberLinks() {
+    var rows = document.querySelectorAll('#linkRows tr');
+    rows.forEach(function (tr, i) {
+        var c = tr.querySelector('.link-idx');
+        if (c) c.textContent = (i + 1) + '号链接';
+    });
+}
+
+// ---- 音色选择（三栏 + 搜索 + 头像卡片 + 底部双按钮） ----
+var VOICE_DATA = (function () {
+    try { return JSON.parse(document.getElementById('voiceDataScript').textContent || '{}'); }
+    catch (e) { return { clones: [], voices: [], current_id: '' }; }
+})();
+
+// 统一音色列表（含克隆音色 + 系统音色；克隆音色以 clone:{id} 为 id）
+var ALL_VOICES = (function () {
+    var list = [];
+    (VOICE_DATA.clones || []).forEach(function (c) {
+        list.push({
+            id: 'clone:' + c.id,
+            name: c.label,
+            gender: '',
+            scene: '我的复刻',
+            tags: ['声音复刻'],
+            lang: 'zh',
+            tier: 'free',
+            subtitle: '我的声音',
+            type: 'clone',
+            avatar_kind: 'mic',
+            desc: 'AI 克隆的专属声音'
+        });
+    });
+    (VOICE_DATA.voices || []).forEach(function (v) {
+        list.push({
+            id: v.id,
+            name: v.name,
+            gender: v.gender || '',
+            scene: v.scene || '直播带货',
+            tags: v.tags || [],
+            lang: v.lang || 'zh',
+            tier: v.tier || 'paid',
+            subtitle: v.subtitle || ((v.gender || '') + '声 ' + (v.scene || '直播带货')),
+            type: 'sys',
+            avatar_kind: (v.gender === '女') ? 'female' : 'male',
+            desc: v.desc || ''
+        });
+    });
+    return list;
+})();
+
+// 当前弹窗状态
+var VM_STATE = {
+    cur_cat: 'all',
+    keyword: '',
+    picked_id: '',       // 当前弹窗内选中的音色 id
+    origin_id: ''        // 进入弹窗前的初始 id
+};
+// 写回目标：'step2' = 智能模式（写 #fVoiceId + #curVoiceName）；
+//          'expert' = 专家模式 model tab（写 #exVoiceName + EX2_.pendingVoice）
+var VM_WRITEBACK = 'step2';
+
+function vmDisplayName(id) {
+    if (!id) return '未选择音色（用当前 TTS 默认）';
+    if (id.indexOf('clone:') === 0) {
+        var c = (VOICE_DATA.clones || []).find(function (x) { return 'clone:' + x.id === id; });
+        return c ? ('🎤 ' + c.label + '（声音复刻）') : '声音复刻';
+    }
+    var v = ALL_VOICES.find(function (x) { return x.id === id; });
+    return v ? v.name : id;
+}
+
+// 进入弹窗前先把「未选择」也算作一个候选
+function openVoiceModal(target) {
+    VM_WRITEBACK = (target === 'expert') ? 'expert' : 'step2';
+    // 基准 id：智能与专家都以「当前已存音色」为起点（VOICE_DATA.current_id = cfg.voice_id；
+    // 专家 mode 初次进入时 EX2_ 若已加载会把它替换成 EX2_.curVoice 的选中态）
+    var baseId = (VOICE_DATA.current_id || '');
+    if (VM_WRITEBACK === 'expert' && window.EX2_ && EX2_.plan) {
+        baseId = EX2_.voiceBaseId || baseId;
+    }
+    VM_STATE.picked_id = baseId;
+    VM_STATE.origin_id = baseId;
+    VM_STATE.cur_cat = 'all';
+    VM_STATE.keyword = '';
+    var si = document.getElementById('voiceSearchInput');
+    if (si) si.value = '';
+    // 默认激活「全部音色」分类
+    var cats = document.querySelectorAll('#voiceCatSidebar .vm-cat');
+    cats.forEach(function (c) { c.classList.toggle('active', c.dataset.cat === 'all'); });
+    var m = document.getElementById('voiceModal');
+    if (m) m.classList.add('show');
+    renderVoiceGrid();
+}
+
+function cancelVoice() {
+    // 取消：恢复原值并关闭
+    vmStopPreview();
+    var m = document.getElementById('voiceModal');
+    if (m) m.classList.remove('show');
+}
+
+function confirmVoice() {
+    // 确定：把当前选中写入目标（智能 step2 或 专家 model tab）+ 关闭
+    vmStopPreview();
+    var id = VM_STATE.picked_id || '';
+    var name = vmDisplayName(id);
+    if (VM_WRITEBACK === 'expert') {
+        var exName = document.getElementById('exVoiceName');
+        if (exName) exName.textContent = name;
+        if (window.EX2_) { EX2_.pendingVoice = id; EX2_.voiceDirty = true; }
+    } else {
+        var fv = document.getElementById('fVoiceId');
+        if (fv) fv.value = id;
+        var cvn = document.getElementById('curVoiceName');
+        if (cvn) cvn.textContent = name;
+    }
+    var m = document.getElementById('voiceModal');
+    if (m) m.classList.remove('show');
+}
+
+function switchVoiceCat(catEl) {
+    VM_STATE.cur_cat = catEl.dataset.cat || 'all';
+    document.querySelectorAll('#voiceCatSidebar .vm-cat').forEach(function (c) {
+        c.classList.toggle('active', c === catEl);
+    });
+    renderVoiceGrid();
+}
+
+function onVoiceSearch() {
+    VM_STATE.keyword = (document.getElementById('voiceSearchInput').value || '').trim().toLowerCase();
+    renderVoiceGrid();
+}
+
+// 过滤当前分类
+function filterByCat(list, cat) {
+    if (cat === 'my') return list.filter(function (v) { return v.type === 'clone'; });
+    if (cat === 'all') return list;
+    if (cat === '带货') return list.filter(function (v) { return v.scene === '直播带货'; });
+    if (cat === '陪伴') return list.filter(function (v) { return v.scene === '社交陪伴'; });
+    if (cat === 'zh') return list.filter(function (v) { return v.lang === 'zh'; });
+    return list;
+}
+
+function filterByKeyword(list, kw) {
+    if (!kw) return list;
+    return list.filter(function (v) {
+        return (v.name || '').toLowerCase().indexOf(kw) >= 0
+            || (v.subtitle || '').toLowerCase().indexOf(kw) >= 0
+            || (v.tags || []).some(function (t) { return (t || '').toLowerCase().indexOf(kw) >= 0; });
+    });
+}
+
+// SVG 头像：女性 / 男性 / 话筒（克隆音色）
+function avatarSvg(kind) {
+    if (kind === 'female') {
+        // 女性：粉色背景 + 长发
+        return '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">'
+            + '<circle cx="24" cy="24" r="24" fill="#fce7f3"/>'
+            + '<path d="M14 18 Q24 4 34 18 L34 36 Q24 44 14 36 Z" fill="#7e22ce"/>'
+            + '<circle cx="24" cy="22" r="8" fill="#fde68a"/>'
+            + '<circle cx="21" cy="22" r="1.2" fill="#1f2937"/>'
+            + '<circle cx="27" cy="22" r="1.2" fill="#1f2937"/>'
+            + '<path d="M21 26 Q24 28 27 26" stroke="#9f1239" stroke-width="1.2" fill="none" stroke-linecap="round"/>'
+            + '</svg>';
+    }
+    if (kind === 'male') {
+        // 男性：蓝色背景 + 短发
+        return '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">'
+            + '<circle cx="24" cy="24" r="24" fill="#dbeafe"/>'
+            + '<path d="M14 18 Q14 8 24 8 Q34 8 34 18 L34 22 Q24 16 14 22 Z" fill="#1f2937"/>'
+            + '<circle cx="24" cy="24" r="9" fill="#fde68a"/>'
+            + '<circle cx="21" cy="23" r="1.2" fill="#1f2937"/>'
+            + '<circle cx="27" cy="23" r="1.2" fill="#1f2937"/>'
+            + '<path d="M21 27 Q24 29 27 27" stroke="#7c2d12" stroke-width="1.2" fill="none" stroke-linecap="round"/>'
+            + '</svg>';
+    }
+    // 话筒（克隆音色）
+    return '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">'
+        + '<circle cx="24" cy="24" r="24" fill="#ede9fe"/>'
+        + '<rect x="20" y="10" width="8" height="18" rx="4" fill="#7c3aed"/>'
+        + '<path d="M14 24 Q14 34 24 34 Q34 34 34 24" stroke="#7c3aed" stroke-width="2" fill="none" stroke-linecap="round"/>'
+        + '<line x1="24" y1="34" x2="24" y2="40" stroke="#7c3aed" stroke-width="2" stroke-linecap="round"/>'
+        + '</svg>';
+}
+
+function renderVoiceGrid() {
+    // 更新分类数量徽章
+    var cntMy = ALL_VOICES.filter(function (v) { return v.type === 'clone'; }).length;
+    var cntAll = ALL_VOICES.length;
+    var cntSale = ALL_VOICES.filter(function (v) { return v.type === 'sys' && v.scene === '直播带货'; }).length;
+    var cntCompanion = ALL_VOICES.filter(function (v) { return v.type === 'sys' && v.scene === '社交陪伴'; }).length;
+    var cntZh = ALL_VOICES.filter(function (v) { return v.lang === 'zh'; }).length;
+    document.getElementById('cntMyClone').textContent = cntMy;
+    document.getElementById('cntAll').textContent = cntAll;
+    document.getElementById('cntSale').textContent = cntSale;
+    document.getElementById('cntCompanion').textContent = cntCompanion;
+    document.getElementById('cntZh').textContent = cntZh;
+
+    var list = filterByKeyword(filterByCat(ALL_VOICES, VM_STATE.cur_cat), VM_STATE.keyword);
+    var grid = document.getElementById('voiceGrid');
+    var empty = document.getElementById('voiceGridEmpty');
+    grid.innerHTML = '';
+    if (!list.length) {
+        grid.style.display = 'none';
+        empty.style.display = 'flex';
+        return;
+    }
+    grid.style.display = 'grid';
+    empty.style.display = 'none';
+
+    list.forEach(function (v) {
+        var card = document.createElement('div');
+        card.className = 'vm-card' + (v.id === VM_STATE.picked_id ? ' selected' : '');
+        card.dataset.id = v.id;
+        card.onclick = function () { pickVoiceCard(card); };
+        var badge = v.tier === 'free'
+            ? '<span class="vm-card-badge free">FREE</span>'
+            : (v.tier === 'paid' ? '<span class="vm-card-badge paid">付费</span>' : '');
+        // 克隆音色右上角再加一个"复刻"标识
+        if (v.type === 'clone') {
+            badge += '<span class="vm-card-badge clone">复刻</span>';
+        }
+        card.innerHTML =
+            '<div class="vm-card-avatar">' + avatarSvg(v.avatar_kind) + '</div>'
+            + '<div class="vm-card-info">'
+            +   '<div class="vm-card-name">' + escHtml(v.name) + '</div>'
+            +   '<div class="vm-card-sub">' + escHtml(v.subtitle) + '</div>'
+            + '</div>'
+            + badge;
+        grid.appendChild(card);
+    });
+}
+
+function pickVoiceCard(card) {
+    VM_STATE.picked_id = card.dataset.id || '';
+    // 高亮
+    document.querySelectorAll('#voiceGrid .vm-card').forEach(function (c) {
+        c.classList.toggle('selected', c === card);
+    });
+    // 更新右侧详情
+    updateVoiceDetail(card.dataset.id);
+}
+
+function updateVoiceDetail(id) {
+    var v = ALL_VOICES.find(function (x) { return x.id === id; });
+    var empty = document.getElementById('voiceDetailEmpty');
+    var info = document.getElementById('voiceDetailInfo');
+    vmStopPreview();  // 切换音色时停掉上一次试听
+    if (!v) {
+        empty.style.display = 'flex';
+        info.style.display = 'none';
+        return;
+    }
+    empty.style.display = 'none';
+    info.style.display = 'block';
+    document.getElementById('detailAvatar').innerHTML = avatarSvg(v.avatar_kind);
+    document.getElementById('detailName').textContent = v.name;
+    document.getElementById('detailSub').textContent = v.subtitle;
+    document.getElementById('detailType').textContent = v.type === 'clone' ? '声音复刻' : '系统音色';
+    document.getElementById('detailGender').textContent = v.gender || '-';
+    document.getElementById('detailLang').textContent = v.lang === 'zh' ? '中文' : (v.lang === 'en' ? 'English' : v.lang);
+    document.getElementById('detailTags').textContent = (v.tags || []).join(' / ') || '-';
+    // 试听按钮：克隆音色暂用目录第一个中文系统音色演示（真实克隆服务接入后替换）
+    var btn = document.getElementById('detailPreviewBtn');
+    var note = document.getElementById('detailPreviewNote');
+    if (note) note.textContent = '';
+    if (btn) {
+        if (v.type === 'clone') {
+            var demo = ALL_VOICES.find(function (x) { return x.type === 'sys' && x.lang === 'zh'; });
+            btn.dataset.voice = demo ? demo.id : '';
+            btn.dataset.clone = '1';
+            btn.disabled = !demo;
+            btn.title = '克隆音色暂用系统音色试听';
+        } else {
+            btn.dataset.voice = v.id;
+            btn.dataset.clone = '';
+            btn.disabled = false;
+            btn.title = '';
+        }
+    }
+}
+
+// ---- 详情栏试听：调 /client/role-preview 真实合成 + <audio> 播放 ----
+var __vmPreviewAudio = null;  // 单例 audio，连续点覆盖
+function vmStopPreview() {
+    if (__vmPreviewAudio) {
+        try { __vmPreviewAudio.pause(); } catch (e) {}
+        if (__vmPreviewAudio._vmUrl) { try { URL.revokeObjectURL(__vmPreviewAudio._vmUrl); } catch (e) {} }
+        __vmPreviewAudio = null;
+    }
+    var btn = document.getElementById('detailPreviewBtn');
+    if (btn) btn.textContent = '▶ 试听';
+    var note = document.getElementById('detailPreviewNote');
+    if (note && note.dataset.state === 'playing') note.textContent = '';
+}
+
+function vmPreviewDetail() {
+    var btn = document.getElementById('detailPreviewBtn');
+    if (!btn || btn.disabled) return;
+    var note = document.getElementById('detailPreviewNote');
+    // 再点一次 = 停止
+    if (__vmPreviewAudio) { vmStopPreview(); return; }
+    var isClone = btn.dataset.clone === '1';
+    var voice = btn.dataset.voice || '';
+    if (!voice) return;
+    // 克隆音色：目前是模拟克隆（未接真实克隆服务），用目录第一个中文系统音色演示
+    var url = '/client/role-preview?voice=' + encodeURIComponent(voice);
+    btn.textContent = '⏳ 合成中…';
+    btn.disabled = true;
+    if (note) { note.textContent = isClone ? '克隆音色暂用系统音色演示' : '🔊 合成中…'; note.dataset.state = 'loading'; }
+    fetch(url, { credentials: 'same-origin' })
+        .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.blob();
+        })
+        .then(function (blob) {
+            if (blob.size === 0) throw new Error('合成返回 0 字节');
+            var u = URL.createObjectURL(blob);
+            __vmPreviewAudio = new Audio(u);
+            __vmPreviewAudio._vmUrl = u;
+            btn.disabled = false;
+            btn.textContent = '⏸ 停止';
+            if (note) { note.textContent = isClone ? '🔊 试听中（系统音色演示）' : '🔊 试听中…'; note.dataset.state = 'playing'; }
+            __vmPreviewAudio.play().catch(function (err) {
+                vmStopPreview();
+                if (note) note.textContent = '❌ 浏览器拦截播放，请再点一次';
+            });
+            __vmPreviewAudio.onended = function () { vmStopPreview(); };
+        })
+        .catch(function (err) {
+            btn.disabled = false;
+            btn.textContent = '▶ 试听';
+            if (note) { note.textContent = '❌ 试听失败：' + err.message; note.dataset.state = ''; }
+        });
+}
+
+// 弹窗关闭时停掉试听
+(function () {
+    var m = document.getElementById('voiceModal');
+    if (!m) return;
+    var obs = new MutationObserver(function () {
+        if (!m.classList.contains('show')) vmStopPreview();
+    });
+    obs.observe(m, { attributes: true, attributeFilter: ['class'] });
+})();
+
+function escHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+}
+
+// 暴露旧名（兼容历史代码）
+function closeVoiceModal() { cancelVoice(); }
+
+// ---- 步骤流转 ----
+function goStep(n) {
+    // 校验：从 step1 切到 step2 时检查是否选了模式
+    if (n === 2) {
+        var sel = document.querySelector('.sc-mode-card.selected');
+        if (!sel) { alert('请先选择销售模式'); return; }
+    }
+    document.querySelectorAll('.sc-step-panel').forEach(function (p) { p.classList.remove('active'); });
+    var panel = document.getElementById('step' + n);
+    if (panel) panel.classList.add('active');
+    document.querySelectorAll('.sc-step').forEach(function (s) {
+        var sn = parseInt(s.dataset.step || '0');
+        s.classList.remove('active', 'done');
+        if (sn === n) s.classList.add('active');
+        else if (sn < n) s.classList.add('done');
+    });
+    document.querySelectorAll('.sc-step-line').forEach(function (l, i) {
+        if (i + 1 < n) l.classList.add('done');
+        else l.classList.remove('done');
+    });
+    if (n === 3) renderStep3();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ---- 第 2 步 → 触发生成 ----
+function doGenerate() {
+    var btn = document.getElementById('btnGenerate');
+    if (!btn) return;
+
+    var roleName = document.getElementById('fRoleName').value.trim();
+    var sellingPoints = document.getElementById('fSellingPoints').value.trim();
+    if (!roleName) { alert('请填写角色名称'); return; }
+    if (!sellingPoints) { alert('请填写卖点/款式/优势'); return; }
+
+    var sel = document.querySelector('.sc-mode-card.selected');
+    var salesMode = sel ? sel.dataset.mode : 'retail';
+
+    // ---- 模式感知提交（av48，参考站 1:1：local 套餐三列、售后区动态）----
+    var storeAddress = '', businessHours = '', localPackages = [];
+    if (salesMode === 'local') {
+        storeAddress = document.getElementById('fStoreAddress').value.trim();
+        if (!storeAddress) { alert('本地服务模式请填写门店地址'); return; }
+        businessHours = document.getElementById('fBusinessHours').value.trim();
+        document.querySelectorAll('#pkgRows tr').forEach(function (tr) {
+            var n = tr.querySelector('input[name=pkg_name]').value.trim();
+            var price = tr.querySelector('input[name=pkg_price]').value.trim();
+            var promo = tr.querySelector('input[name=pkg_promo]').value.trim();
+            if (n || price || promo) localPackages.push({ name: n, price: price, promo: promo });
+        });
+        if (localPackages.length > 10) { alert('服务套餐最多 10 个'); return; }
+    }
+    if (salesMode === 'no_product' && !sellingPoints) { alert('无商品模式请填写直播间主题/互动方向'); return; }
+
+    var toneEl = document.querySelector('.sc-tone-card.selected');
+    var tone = toneEl ? toneEl.dataset.tone : 'passionate';
+    var asRadio = document.querySelector('input[name=after_sales]:checked');
+    var afterSales = asRadio ? asRadio.value : 'seven_return_freight';
+    var customAS = document.getElementById('fCustomAS').value.trim();
+    if (afterSales === 'custom' && !customAS) { alert('选择了「自定义」，请填写具体内容'); return; }
+
+    var links = [];
+    if (salesMode === 'retail') {
+        document.querySelectorAll('#linkRows tr').forEach(function (tr) {
+            var n = tr.querySelector('input[name=link_name]').value.trim();
+            var p = tr.querySelector('input[name=link_price]').value.trim();
+            var pr = tr.querySelector('input[name=link_promo]').value.trim();
+            if (n || p || pr) links.push({ name: n, price: p, promo: pr, url: '' });
+        });
+        if (!links.length) {
+            if (!confirm('你没有填写任何产品链接，AI 将按通用商品生成话术。确定继续吗？')) return;
+        }
+    }
+
+    var voiceId = document.getElementById('fVoiceId').value;
+
+    btn.disabled = true;
+    btn.textContent = '⏳ 启动中…';
+    showGenMask(1);
+
+    fetch('/client/speech-config/step2', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            device_id: DEVICE_ID, sales_mode: salesMode,
+            role_name: roleName, selling_points: sellingPoints,
+            product_links: links, after_sales: afterSales, custom_after_sales: customAS,
+            tone: tone, voice_id: voiceId,
+            store_address: storeAddress, business_hours: businessHours,
+            local_packages: localPackages,
+        }),
+    }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.ok) {
+            hideGenMask();
+            btn.disabled = false; btn.textContent = '🚀 一键生成';
+            alert('启动失败：' + (j.error || '未知错误'));
+            return;
+        }
+        // 轮询状态
+        pollGenStatus(0);
+    }).catch(function (e) {
+        hideGenMask();
+        btn.disabled = false; btn.textContent = '🚀 一键生成';
+        alert('网络错误：' + e.message);
+    });
+}
+
+function showGenMask(stage, sub) {
+    document.getElementById('genMask').classList.add('show');
+    for (var i = 1; i <= 3; i++) {
+        var on = i <= stage;
+        var d = document.getElementById('dot' + i);
+        var l = document.getElementById('lbl' + i);
+        if (d) d.classList.toggle('on', on);
+        if (l) l.classList.toggle('on', on);
+    }
+    if (sub) {
+        var subEl = document.getElementById('genSub');
+        if (subEl) subEl.textContent = sub;
+    }
+}
+
+function hideGenMask() { document.getElementById('genMask').classList.remove('show'); }
+
+// av64w：对齐参考站 maihuoji.cn —— 一键生成成功(返回 direct_plan)后立即把最新导播方案
+// 刷入专家编辑器 EX2_.PLAN（参考站生成完成时 Ye(f.direct_plan) 同义），使用户切到「专家模式」
+// 看到的是本次按新商品/卖点生成的真实 11 模块话术，而非旧方案。
+// 返回 true=已就地刷新；返回 false=专家 JS 未挂载(首次生成场景)，已触发整页重载挂载。
+function applyGeneratedPlan(plan, personaPrompt) {
+    var exReady = (typeof EX2_ !== 'undefined') && EX2_.PLAN
+                  && (typeof mergePlanDefaults === 'function');
+    if (!exReady) {
+        // 页面加载时 cfg.status 尚未 done → 专家 DOM/EX2_ JS 未渲染（专家 JS 由 if plan_ctx.plan 门控）。
+        // 直接整页重载：服务端现以 cfg.status=done 渲染专家模式并预填新 plan；
+        // 带 gen_done=1 让初始化自动回到第 3 步一键开播页（不打断用户原流程）。
+        var q = location.search ? location.search + '&' : '?';
+        try { location.href = location.pathname + q + 'gen_done=1' + (DEVICE_ID ? '&device_id=' + DEVICE_ID : ''); }
+        catch (e) { try { location.reload(); } catch (e2) { /* ignore */ } }
+        return false;
+    }
+    try {
+        EX2_.PLAN = mergePlanDefaults(plan || {});          // 用 AI 新方案覆盖编辑态（参考站 Ye 语义）
+        var sys = (personaPrompt || '').trim();
+        if (sys) {
+            EX2_.SYSTEM_INITIAL = sys;                        // 人设 System Prompt 同步（智能体 tab）
+            var ap = document.getElementById('exAgentPrompt');
+            if (ap) ap.value = sys;
+        }
+        exUpdatePromptCount && exUpdatePromptCount();         // 字数徽标同步（参考站图2）
+        // 正在展示某模块则重渲染，让界面立即反映新 plan
+        var cur = document.querySelector('#expertMode .ex-expert-nav-item.active');
+        var first = document.querySelector('#expertMode .ex-expert-nav-item');
+        if (cur || first) exRenderModule(cur ? cur : first);
+    } catch (e) { /* 刷新失败不阻断 goStep(3)，用户可切专家后手动看/再保存 */ }
+    return true;
+}
+
+// av75：成功侧温和提示。用绿色 ok toast（复用 .ex-toast-wrap/.ex-toast.ok），
+// 自包含、不依赖 EX2_（专家 JS 可能未挂载，避免 exToast 里 EX2_._toastTimer 报错）。
+function showOkNotice(msg) {
+    try {
+        var w = document.querySelector('body > .ex-toast-wrap');
+        if (!w) { w = document.createElement('div'); w.className = 'ex-toast-wrap'; document.body.appendChild(w); }
+        var t = document.createElement('div');
+        t.className = 'ex-toast ok';
+        t.textContent = msg;
+        w.appendChild(t);
+        setTimeout(function () { t.remove(); }, 5200);
+    } catch (e) { /* toast 失败不影响生成结果 */ }
+}
+
+// av76f：生成等待体验修复 ——
+// ①实际生成随内容量约 1 分钟，慢时可达 3-6 分钟，原「10-30 秒/90s 超时」严重误导用户；
+// ②超时上限放宽到 360s(6 分钟) 覆盖慢生成，不再误报中断；
+// ③轮询过程随已等待时长动态刷新提示语，让用户明确知道仍在工作中。
+function pollGenStatus(elapsed) {
+    if (elapsed === 0) setTimeout(function () { showGenMask(2); }, 1500);
+    if (elapsed === 8000) {
+        showGenMask(3, '正在把生成的方案写入配置…');
+    }
+    // 动态等待提示：随已用时长告知用户仍在生成（而非卡死）
+    var tip =
+        (elapsed >= 120000) ? '生成较慢，可能是本次话术内容较多，请继续耐心等待，勿关闭页面…' :
+        (elapsed >= 60000)  ? '已生成约 1 分钟，请再稍等片刻…' :
+        (elapsed >= 30000)  ? '正在生成中，内容较多通常需要 1 分钟左右，请稍候…' : null;
+    if (tip) {
+        var subEl = document.getElementById('genSub');
+        if (subEl) subEl.textContent = tip;
+    }
+    fetch('/client/speech-config/status/' + DEVICE_ID)
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            if (j.status === 'done') {
+                hideGenMask();
+                HAS_CFG = true;
+                if (j.direct_plan) applyGeneratedPlan(j.direct_plan, j.persona_prompt || '');
+                goStep(3);
+                // av75：合规等「生成成功但个别句子已自动优化」用绿色 toast 温和告知，
+                // 不再用 ⚠️ 失败式 alert，避免客户误以为生成失败。
+                if (j.gen_notice_ok) { showOkNotice(j.gen_notice_ok); }
+                // av64y：真降级（LLM 断连/余额不足走了基础模板）才用 ⚠️ 警告明确告知
+                if (j.gen_notice) alert('⚠️ ' + j.gen_notice);
+            } else if (j.status === 'failed') {
+                hideGenMask();
+                var btn = document.getElementById('btnGenerate');
+                if (btn) { btn.disabled = false; btn.textContent = '🚀 一键生成'; }
+                alert('生成失败：' + (j.last_error || '未知错误，请稍后重试或联系客服'));
+            } else {
+                // 继续轮询：超时上限 360s(6 分钟)，覆盖后端 timeout=180s 及慢生成的多次重试
+                if (elapsed > 360000) {
+                    hideGenMask();
+                    var btn2 = document.getElementById('btnGenerate');
+                    if (btn2) { btn2.disabled = false; btn2.textContent = '🚀 一键生成'; }
+                    alert('生成时间过长（超过 6 分钟），请重试或联系客服');
+                    return;
+                }
+                setTimeout(function () { pollGenStatus(elapsed + 1500); }, 1500);
+            }
+        }).catch(function () {
+            setTimeout(function () { pollGenStatus(elapsed + 2000); }, 2000);
+        });
+}
+
+// ---- 第 3 步：一键开播（参考站 1:1：标题栏含添加按钮 + 房间列表 + 单选激活按钮） ----
+var GO_LIVE = {
+    on: false,                        // 是否正在直播
+    pickedRoomId: 0,                  // 当前选中的 LiveRoom.id（单选）
+    boundRoomId: '',                  // 当前 device 已绑的房间号（live_room_id）
+    deviceRoomRefId: 0,               // 当前 device.room_ref_id
+    deviceLiveUrl: ''                 // 当前 device.live_url
+};
+var PLATFORM_EMOJI = { douyin: '🎵', kuaishou: '🎬', wechat: '📹' };
+
+function renderGoLive() {
+    Promise.all([
+        fetch('/client/live/status?device_id=' + DEVICE_ID).then(function (r) { return r.json(); }).catch(function () { return {}; }),
+        fetch('/client/speech-config/rooms?device_id=' + DEVICE_ID).then(function (r) { return r.json(); }).catch(function () { return {}; }),
+    ]).then(function (arr) {
+        var st = arr[0] || {};
+        var rl = arr[1] || {};
+        GO_LIVE.on = st.live_mode === 'auto';
+        GO_LIVE.boundRoomId = st.live_room_id || '';
+        GO_LIVE.deviceRoomRefId = (st.room_ref_id) || 0;
+        GO_LIVE.deviceLiveUrl = st.live_url || '';
+
+        var card = document.getElementById('goLiveCard');
+        var btn = document.getElementById('btnGoLive');
+        var title = document.getElementById('goLiveTitle');
+        var sub = document.getElementById('goLiveSub');
+        if (!card || !btn) return;
+
+        if (GO_LIVE.on) {
+            // 已开播态
+            card.classList.add('living');
+            btn.classList.add('stop');
+            btn.classList.remove('disabled');
+            btn.disabled = false;
+            btn.textContent = '⏹ 停止直播';
+            title.textContent = '🔴 直播中 · 助手值守';
+            sub.textContent = GO_LIVE.boundRoomId
+                ? ('正在监听直播间 ' + GO_LIVE.boundRoomId + ' 的弹幕，可前往开播台查看实时数据')
+                : '正在监听直播间弹幕并自动互动，可随时停止';
+        } else {
+            // 未开播态
+            card.classList.remove('living');
+            btn.classList.remove('stop');
+            // 房间列表 + 默认选中设备已绑的
+            renderRoomList(rl.rooms || []);
+            // 默认选中：设备已绑的房间 ref / 或刚从设备当前 room_id 反查
+            if (GO_LIVE.pickedRoomId === 0) {
+                if (GO_LIVE.deviceRoomRefId && (rl.rooms || []).some(function (x) { return x.id === GO_LIVE.deviceRoomRefId; })) {
+                    GO_LIVE.pickedRoomId = GO_LIVE.deviceRoomRefId;
+                } else if (GO_LIVE.boundRoomId) {
+                    // 设备上有 room_id 但没经过直播间管理 → 自动反查第一条同号
+                    var hit = (rl.rooms || []).find(function (x) { return x.number === GO_LIVE.boundRoomId; });
+                    if (hit) GO_LIVE.pickedRoomId = hit.id;
+                }
+            }
+            // 渲染默认选中态
+            applyPickedStyle();
+
+            title.textContent = '🎉 配置就绪，可以直接开播了！';
+            // ★ av107：直播间降级为可选记忆——不选直播间也能开播
+            sub.textContent = GO_LIVE.pickedRoomId
+                ? '已选择直播间，点击下方「开播」前往开播台'
+                : '可以直接「开播」；选了直播间则弹幕自动跟随该房间（不选走本机采集设置）';
+
+            // ★ av107：直播间可选，按钮始终可点（不再因未选房而禁用）
+            btn.classList.remove('disabled');
+            btn.disabled = false;
+            btn.textContent = '开播';
+        }
+    });
+}
+
+function renderRoomList(rooms) {
+    var box = document.getElementById('scRoomList');
+    var empty = document.getElementById('scRoomEmpty');
+    if (!box) return;
+    var html = '';
+    rooms.forEach(function (r) {
+        var icon = PLATFORM_EMOJI[r.platform] || '📺';
+        html += '<div class="sc-room-card" data-id="' + r.id + '" data-number="' + esc(r.number) + '" '
+             +  'onclick="pickRoom(' + r.id + ')">'
+             +    '<div class="sc-room-card-icon">' + icon + '</div>'
+             +    '<div class="sc-room-card-body">'
+             +        '<div class="sc-room-card-name">' + esc(r.name) + '</div>'
+             +        '<div class="sc-room-card-number">房间号：' + esc(r.number) + '</div>'
+             +    '</div>'
+             +    '<div class="sc-room-card-check">✓</div>'
+             + '</div>';
+    });
+    html += '';  // 添加直播间入口已移至标题栏右上角按钮（av46）
+    box.innerHTML = html;
+    if (empty) empty.style.display = rooms.length === 0 ? 'block' : 'none';
+}
+
+function pickRoom(id) {
+    GO_LIVE.pickedRoomId = id;
+    applyPickedStyle();
+    var btn = document.getElementById('btnGoLive');
+    if (btn) {
+        btn.classList.remove('disabled');
+        btn.disabled = false;
+        var sub = document.getElementById('goLiveSub');
+        if (sub) sub.textContent = '已选择直播间，点击下方「开播」前往开播台';
+    }
+}
+
+function applyPickedStyle() {
+    document.querySelectorAll('.sc-room-card').forEach(function (el) {
+        var id = parseInt(el.dataset.id || '0', 10);
+        if (id === GO_LIVE.pickedRoomId) el.classList.add('selected');
+        else el.classList.remove('selected');
+    });
+}
+
+function toggleGoLive() {
+    var btn = document.getElementById('btnGoLive');
+    if (!btn || btn.dataset.busy === '1') return;
+    btn.dataset.busy = '1';
+    var turnOn = !GO_LIVE.on;
+    if (turnOn) {
+        // ★ av107：直播间降级为可选记忆——未选直播间也能开播（room_ref_id 传 0，后端保持设备现状）
+        btn.textContent = '⏳ 开播中…';
+        fetch('/client/speech-config/go-live', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ device_id: DEVICE_ID, room_ref_id: GO_LIVE.pickedRoomId || 0 }),
+        }).then(function (r) {
+            return r.json().then(function (j) { return { code: r.status, j: j }; });
+        }).then(function (res) {
+            btn.dataset.busy = '0';
+            if (res.code === 400 && res.j.error === 'need_room') {
+                if (confirm(res.j.msg || '请先选择或添加直播间')) openAddRoom();
+                renderGoLive();
+                return;
+            }
+            if (!res.j.ok) {
+                alert('开播失败：' + (res.j.error || res.j.msg || '未知错误'));
+                renderGoLive();
+                return;
+            }
+            // 成功 → 跳开播台（2026-09-04 需求20：原跳直播助手 /client/live，现直播助手已下线，改跳开播台）
+            location.href = '/client/broadcast?device_id=' + DEVICE_ID + '&from=speech-config';
+        }).catch(function (e) {
+            btn.dataset.busy = '0';
+            btn.textContent = '开播';
+            alert('网络错误：' + e.message);
+        });
+        return;
+    }
+    // 停止
+    btn.textContent = '⏳ 停止中…';
+    fetch('/client/speech-config/stop-live', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ device_id: DEVICE_ID }),
+    }).then(function (r) {
+        return r.json().then(function (j) { return { code: r.status, j: j }; });
+    }).then(function (res) {
+        btn.dataset.busy = '0';
+        if (!res.j.ok) {
+            alert('停止失败：' + (res.j.error || '未知错误'));
+        }
+        renderGoLive();
+    }).catch(function (e) {
+        btn.dataset.busy = '0';
+        btn.textContent = '⏹ 停止直播';
+        alert('网络错误：' + e.message);
+    });
+}
+
+// ---- 添加直播间弹窗（入口：标题栏右上角按钮 av46） ----
+function openAddRoom() {
+    var m = document.getElementById('addRoomModal');
+    var tip = document.getElementById('addRoomTip');
+    if (tip) tip.textContent = '';
+    document.getElementById('addRoomName').value = '';
+    document.getElementById('addRoomNumber').value = '';
+    if (m) m.classList.add('show');
+    setTimeout(function () {
+        document.getElementById('addRoomName').focus();
+    }, 80);
+}
+
+function closeAddRoom() {
+    var m = document.getElementById('addRoomModal');
+    if (m) m.classList.remove('show');
+}
+
+function saveAddRoom() {
+    var btn = document.getElementById('addRoomSaveBtn');
+    var tip = document.getElementById('addRoomTip');
+    var name = document.getElementById('addRoomName').value.trim();
+    var num = document.getElementById('addRoomNumber').value.trim();
+    var platform = document.getElementById('addRoomPlatform').value;
+    if (!name) { tip.textContent = '请填写直播间名称'; return; }
+    if (num.length < 4 || num.length > 20 || !/^\d+$/.test(num)) { tip.textContent = '房间号需为 4~20 位纯数字'; return; }
+    btn.disabled = true;
+    var fd = new FormData();
+    fd.append('platform', platform);
+    fd.append('room_name', name);
+    fd.append('room_number', num);
+    fetch('/client/rooms/new', { method: 'POST', body: fd })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+            btn.disabled = false;
+            if (!res.ok || !res.j.ok) {
+                tip.textContent = (res.j && res.j.error) || '保存失败';
+                return;
+            }
+            // 关闭弹窗，刷新房间列表并自动选中新加的
+            closeAddRoom();
+            GO_LIVE.pickedRoomId = 0;  // 让 renderGoLive 走默认逻辑（设备绑定），但接下来 fetch 完会再 default → 我们手动 pin
+            fetch('/client/speech-config/rooms?device_id=' + DEVICE_ID)
+                .then(function (r) { return r.json(); })
+                .then(function (rl) {
+                    renderRoomList(rl.rooms || []);
+                    var hit = (rl.rooms || []).find(function (x) { return x.id === res.j.id; });
+                    if (hit) {
+                        pickRoom(hit.id);
+                    } else {
+                        renderGoLive();
+                    }
+                });
+        })
+        .catch(function () {
+            btn.disabled = false;
+            tip.textContent = '网络异常，请重试';
+        });
+}
+
+// ---- 第 3 步：渲染结果 ----
+function renderStep3() {
+    renderGoLive();
+    fetch('/client/speech-config/status/' + DEVICE_ID)
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            if (!j.ok) return;
+            document.getElementById('sumRole').textContent = j.role_name || '-';
+            var modeLabel = {'retail': '🛒 商品零售', 'local': '🏨 本地服务', 'no_product': '🌟 无商品'}[j.sales_mode] || j.sales_mode;
+            document.getElementById('sumMode').textContent = modeLabel;
+            // 本地服务模式显示门店行（av48）
+            if (j.sales_mode === 'local' && j.store_address) {
+                var sr = document.getElementById('sumStoreRow');
+                var st = document.getElementById('sumStore');
+                if (sr && st) {
+                    st.textContent = j.store_address + (j.business_hours ? '（' + j.business_hours + '）' : '');
+                    sr.style.display = '';
+                }
+            }
+            var toneLabel = {'passionate':'🔥 热情型','professional':'💼 专业型','friendly':'😊 亲和型'}[j.tone] || j.tone;
+            document.getElementById('sumTone').textContent = toneLabel;
+            var asLabel = {'seven_return_freight':'7天无理由+运费险','seven_return':'7天无理由（无运费险）','store_pickup':'到店核销','delivery':'支持配送','both':'核销与配送','custom':j.custom_after_sales || '自定义'}[j.after_sales] || j.after_sales;
+            document.getElementById('sumAS').textContent = asLabel;
+            var voiceText = document.getElementById('curVoiceName') ? document.getElementById('curVoiceName').textContent : '-';
+            document.getElementById('sumVoice').textContent = voiceText;
+            document.getElementById('sumPersona').value = j.persona_prompt || '';
+            var scripts = j.scripts || [];
+            document.getElementById('cntScripts').textContent = scripts.length;
+            // av89：原在此填充话术逐条列表的调用已随该块一并移除
+        });
+}
+
+function esc(s) { return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+// av89：原智能向导话术逐条的保存/删除/新增三个函数已随第3步话术列表块移除，
+// 逐条话术维护统一由专家模式对应函数承担。
+
+function saveExpertSummary() {
+    var payload = {
+        device_id: DEVICE_ID,
+        role_name: document.getElementById('sumRole').textContent,
+        after_sales: (function () {
+            var t = document.getElementById('sumAS').textContent;
+            if (t.indexOf('运费险') >= 0) return 'seven_return_freight';
+            if (t.indexOf('7天') >= 0) return 'seven_return';
+            return 'custom';
+        })(),
+        custom_after_sales: document.getElementById('sumAS').textContent.indexOf('自定义') >= 0
+            ? document.getElementById('sumAS').textContent : '',
+        persona_prompt: document.getElementById('sumPersona').value,
+    };
+    fetch('/client/speech-config/expert/save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.ok) alert('已保存');
+        else alert('保存失败：' + (j.error || ''));
+    });
+}
+
+// ---- 专家模式：加载配置 + 基础信息/人设/话术维护 ----
+var EX_STATE = { loaded: false, salesMode: '' };
+
+function exLoadConfig() {
+    fetch('/client/speech-config/status/' + DEVICE_ID)
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            if (!j.ok) return;
+            document.getElementById('exRoleName').value = j.role_name || '';
+            document.getElementById('exCntRole').textContent = (j.role_name || '').length;
+            document.getElementById('exSellingPoints').value = j.selling_points || '';
+            document.getElementById('exCntSP').textContent = (j.selling_points || '').length;
+            document.getElementById('exTone').value = j.tone || 'passionate';
+            document.getElementById('exAfterSales').value = j.after_sales || 'seven_return_freight';
+            document.getElementById('exCustomAS').value = j.custom_after_sales || '';
+            document.getElementById('exSalesMode').value = j.sales_mode || 'retail';
+            EX_STATE.salesMode = j.sales_mode || 'retail';
+            document.getElementById('exPersona').value = j.persona_prompt || '';
+            if (j.voice_id !== undefined) {
+                document.getElementById('exVoiceId').value = j.voice_id || '';
+                document.getElementById('exVoiceName').textContent = exVoiceLabel(j.voice_id);
+            }
+            exToggleCustomAS();
+            exRenderScripts(j.scripts || []);
+            // av97：防刷屏名单回填
+            var _fn = document.getElementById('exFloodNames');
+            if (_fn) { _fn.value = j.flood_filter_names || ''; exUpdateFloodCount(); }
+            EX_STATE.loaded = true;
+        }).catch(function () { });
+}
+
+function exVoiceLabel(vid) {
+    if (!vid) return '未选择音色（用当前 TTS 默认）';
+    if (vid.indexOf('clone:') === 0) {
+        var c = (VOICE_DATA.clones || []).find(function (x) { return 'clone:' + x.id === vid; });
+        return c ? ('🎤 ' + c.label + '（声音复刻）') : '声音复刻';
+    }
+    var v = ALL_VOICES.find(function (x) { return x.id === vid; });
+    return v ? v.name : vid;
+}
+
+function exToggleCustomAS() {
+    var sel = document.getElementById('exAfterSales');
+    var wrap = document.getElementById('exCustomASWrap');
+    if (sel && wrap) wrap.style.display = sel.value === 'custom' ? 'block' : 'none';
+}
+
+function saveExpertBase() {
+    var roleName = document.getElementById('exRoleName').value.trim();
+    if (!roleName) { alert('角色名称不能为空'); return; }
+    var payload = {
+        device_id: DEVICE_ID,
+        role_name: roleName,
+        selling_points: document.getElementById('exSellingPoints').value.trim(),
+        tone: document.getElementById('exTone').value,
+        after_sales: document.getElementById('exAfterSales').value,
+        custom_after_sales: document.getElementById('exCustomAS').value.trim(),
+        voice_id: document.getElementById('exVoiceId').value,
+    };
+    fetch('/client/speech-config/expert/save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+            if (res.ok && res.j.ok) {
+                // 同步回智能模式表单（下次切回去看到最新值）
+                var fRole = document.getElementById('fRoleName');
+                var fSP = document.getElementById('fSellingPoints');
+                var fVoice = document.getElementById('fVoiceId');
+                if (fRole) fRole.value = roleName;
+                if (fSP) fSP.value = payload.selling_points;
+                if (fVoice) fVoice.value = payload.voice_id;
+                if (fSP && document.getElementById('cntSP')) {
+                    document.getElementById('cntSP').textContent = payload.selling_points.length;
+                }
+                // 音色名同步回智能模式横条
+                if (fVoice) {
+                    document.getElementById('curVoiceName').textContent = exVoiceLabel(payload.voice_id);
+                }
+                alert('已保存。如需让话术按新卖点重新生成，请切回「智能模式」点「一键生成」。');
+            } else {
+                alert('保存失败：' + (res.j.error || ''));
+            }
+        }).catch(function (e) { alert('网络错误：' + e.message); });
+}
+
+function saveExpertPersona() {
+    var payload = {
+        device_id: DEVICE_ID,
+        persona_prompt: document.getElementById('exPersona').value,
+    };
+    fetch('/client/speech-config/expert/save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+            if (res.ok && res.j.ok) {
+                var sp = document.getElementById('sumPersona');
+                if (sp) sp.value = document.getElementById('exPersona').value;
+                alert('已保存，设备对话即刻按新提示词执行');
+            } else {
+                alert('保存失败：' + (res.j.error || ''));
+            }
+        }).catch(function (e) { alert('网络错误：' + e.message); });
+}
+
+function exRenderScripts(scripts) {
+    var box = document.getElementById('exScriptsList');
+    if (!box) return;
+    if (!scripts.length) {
+        box.innerHTML = '<div class="muted" style="text-align:center;padding:24px">还没有话术，点右上角「＋ 新增话术」</div>';
+        return;
+    }
+    box.innerHTML = scripts.map(function (s) {
+        return '<div class="sc-script-row" data-sid="' + s.id + '">'
+            + '<div class="row-head">'
+            + '<input class="title-input" data-field="title" value="' + esc(s.title) + '" maxlength="64">'
+            + '<label style="font-size:12px;color:#6b7280"><input type="checkbox" data-field="enabled" ' + (s.enabled ? 'checked' : '') + '> 启用</label>'
+            + '<button class="act-btn" onclick="exSaveScriptRow(this)">💾 保存</button>'
+            + '<button class="act-btn del" onclick="exDeleteScript(this)">🗑 删除</button>'
+            + '</div>'
+            + '<textarea data-field="content" maxlength="1000">' + esc(s.content) + '</textarea>'
+            + '</div>';
+    }).join('');
+}
+
+function exSaveScriptRow(btn) {
+    var row = btn.closest('.sc-script-row');
+    var sid = row.dataset.sid;
+    var payload = {
+        title: row.querySelector('[data-field=title]').value,
+        content: row.querySelector('[data-field=content]').value,
+        enabled: row.querySelector('[data-field=enabled]').checked,
+    };
+    fetch('/client/speech-config/expert/script/' + sid, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+            if (res.ok && res.j.ok) {
+                btn.textContent = '✓ 已保存';
+                setTimeout(function () { btn.textContent = '💾 保存'; }, 1200);
+            } else {
+                alert('保存失败：' + (res.j.error || ''));
+            }
+        }).catch(function (e) { alert('网络错误：' + e.message); });
+}
+
+function exDeleteScript(btn) {
+    var row = btn.closest('.sc-script-row');
+    var sid = row.dataset.sid;
+    if (!confirm('确定删除这条话术？删除后不可恢复。')) return;
+    fetch('/client/speech-config/expert/script/' + sid + '/delete', { method: 'POST' })
+        .then(function (r) { return r.json(); }).then(function (j) {
+            if (j.ok) row.remove();
+            else alert('删除失败：' + (j.error || ''));
+        });
+}
+
+function exAddScript() {
+    var title = prompt('话术标题（如：开场白 / 限时优惠）：', '');
+    if (title === null) return;
+    title = title.trim();
+    if (!title) { alert('标题不能为空'); return; }
+    var content = prompt('话术内容（一段口语化的话）：', '');
+    if (content === null) return;
+    content = content.trim();
+    if (!content) { alert('内容不能为空'); return; }
+    var payload = { device_id: DEVICE_ID, title: title, content: content };
+    fetch('/client/speech-config/expert/script/new', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+            if (res.ok && res.j.ok) {
+                exLoadConfig();  // 重新拉列表
+            } else {
+                alert('新增失败：' + (res.j.error || ''));
+            }
+        }).catch(function (e) { alert('网络错误：' + e.message); });
+}
+
+// 专家模式输入字数统计
+(function () {
+    ['exRoleName:exCntRole', 'exSellingPoints:exCntSP'].forEach(function (pair) {
+        var parts = pair.split(':');
+        var el = document.getElementById(parts[0]);
+        var cnt = document.getElementById(parts[1]);
+        if (el && cnt) {
+            el.addEventListener('input', function () { cnt.textContent = this.value.length; });
+        }
+    });
+})();
+
+// ---- 智能 / 专家模式切换由顶部 tab 链接完成 ----
+
+// 参考站对齐（2026-09-04 需求20）：进入页面始终默认第 1 步（参考站 ref 初始 step=0），
+// 不再因「之前已配置完成(HAS_CFG)」就自动跳到第 3 步一键开播页。
+// golive「配置就绪，可以直接开播了」卡片只随第 3 步面板渲染（对齐参考站 R.value===2 分支）。
+// 已配置用户想再次开播：仍按第1→2→3 流程走（第2步表单会预填旧配置）。
+
+// 若 URL 带 ?expert=1，打开页面后默认落到专家模式
+(function () {
+    if (PRODUCT_MODE) return;   // 商品编辑态：页内已只有专家模式，无需任何设备侧自动跳转
+    if (new URLSearchParams(location.search).get('expert') === '1') {
+        var sw = document.getElementById('modeSwitch');
+        if (sw && !sw.disabled) { try { toggleExpertMode(); } catch (e) { /* 专家 JS 未加载则忽略 */ } }
+        return;
+    }
+    // av64w：首次一键生成完成触发整页重载(带 gen_done=1)，服务端现以 done 渲染专家模式后，
+    // 这里自动回到第 3 步一键开播页，不打断"生成→开播"流程（参考站生成完成落 R.value=2）。
+    if (new URLSearchParams(location.search).get('gen_done') === '1') {
+        try { goStep(3); } catch (e) { /* 默认停在第 1 步亦可 */ }
+    }
+})();
+</script>
+
+{% if plan_ctx and plan_ctx.plan %}
+<script>
+// ============================================================
+//  专家模式 JS（参考站 maihuoji.cn 专家模式 1:1，命名空间 EX2_）
+//  2026-09-02 av55 —— 与「智能模式」同页，天蓝开关切换。
+//  三 tab：智能体(agent) / 话术配置(plan) / 模型(model)
+//  plan 编辑：左导航三组 11 模块 → 右侧动态渲染 config-card
+//  所有编辑先落到 EX2_.PLAN 内存对象，点「保存修改」统一提交。
+// ============================================================
+var EX2_ = window.EX2_ = {};
+
+/* ---------- 数据注入 ---------- */
+EX2_.DEVICE_ID = DEVICE_ID || 0;
+EX2_.PRODUCT_ID = PRODUCT_ID || 0;   // 商品编辑态：>0 表示保存走商品路由
+EX2_.voiceBaseId = {{ (cfg.voice_id if cfg and cfg.voice_id else (product_edit.voice_id if product_edit and product_edit.voice_id else ''))|tojson }};   // 当前已存音色（与智能一致）
+EX2_.fieldC = {{ plan_ctx.field_constraints|tojson }};
+EX2_.PLAN = JSON.parse(JSON.stringify({{ plan_ctx.plan|tojson }}));               // 内存编辑对象（深拷贝）
+EX2_.SYSTEM_INITIAL = {{ plan_ctx.system_prompt|tojson }};
+EX2_.planGroups = {{ plan_ctx.plan_groups|tojson }};
+EX2_.pendingVoice = null;      // 音色弹窗「确定」后暂存（写 device.tts_voice）
+EX2_.voiceDirty = false;       // 音色有未保存改动
+EX2_.llmDirty = false;         // 大模型有未保存改动
+EX2_.agentDirty = false;       // agent 提示词有未保存改动
+
+/* ---------- 字段上限（后端校验对齐，参考站 maihuoji.cn：
+   单条话术 ≤200 字（av64y 对齐参考站真实界面） ---------- */
+var EX2_MAX = (EX2_.fieldC && EX2_.fieldC.template_max_length) || 200;         // 固定话术上限（av64y 对齐参考站 ≤200）
+var EX2_MAXG = (EX2_.fieldC && EX2_.fieldC.generated_template_max_length) || 200; // 生成话术上限（av64y 对齐参考站 ≤200）
+function exLenFor(type) { return type === 'generated' ? EX2_MAXG : EX2_MAX; } // 按条目类型取上限
+function exFc(key) { var c = EX2_.fieldC[key]; return c || {}; }
+function exClampNum(fieldKey, el) {
+    var c = EX2_.fieldC[fieldKey];
+    if (!c || !c.min) return;
+    var v = parseInt(el.value, 10);
+    if (isNaN(v)) { el.value = EX2_.PLAN[fieldKey]; return; }
+    if (v < c.min) v = c.min;
+    if (v > c.max) v = c.max;
+    el.value = v;
+    EX2_.PLAN[fieldKey] = v;
+}
+
+/* ============================================================
+   tab 与 开关 切换
+   ============================================================ */
+function toggleExpertMode() {
+    var sw = document.getElementById('modeSwitch');
+    if (!sw || sw.disabled) return;
+    var on = sw.classList.toggle('on');
+    sw.classList.toggle('off', !on);
+    var smart = document.getElementById('smartMode');
+    var expert = document.getElementById('expertMode');
+    if (smart) smart.style.display = on ? 'none' : '';
+    if (expert) expert.style.display = on ? 'block' : 'none';
+    // av65c：顶部蓝条两条模式同文案常显（对齐参考站），不再随模式隐藏/替换
+    if (on && expert) {
+        var cur = document.querySelector('#expertMode .ex-expert-nav-item.active');
+        var first = document.querySelector('#expertMode .ex-expert-nav-item');
+        exNav(cur || first);   // 打开时渲染当前模块（或首个）
+    }
+}
+
+// 参考站图2：角色提示词标题旁实时字数徽标（如「315字」）
+function exUpdatePromptCount() {
+    var ap = document.getElementById('exAgentPrompt');
+    var cnt = document.getElementById('exPromptCount');
+    if (ap && cnt) cnt.textContent = (ap.value || '').length + '字';
+}
+document.addEventListener('DOMContentLoaded', function () {
+    exUpdatePromptCount();
+    var ap = document.getElementById('exAgentPrompt');
+    if (ap) ap.addEventListener('input', exUpdatePromptCount);
+});
+
+// 参考站图3：第三步底部「进入专家模式，微调配置详情 →」
+function goExpertFromGoLive() {
+    var sw = document.getElementById('modeSwitch');
+    if (!sw || sw.disabled || sw.classList.contains('on')) return;
+    toggleExpertMode();
+}
+
+function exTab(tab) {
+    ['agent', 'plan', 'model'].forEach(function (t) {
+        var p = document.getElementById('exTab' + (t[0].toUpperCase() + t.slice(1)));
+        if (p) p.style.display = (t === tab) ? 'block' : 'none';
+    });
+    var bar = document.querySelector('#expertMode .ex-expert-tab-bar');
+    if (bar) {
+        Array.prototype.forEach.call(bar.children, function (b) {
+            b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+        });
+    }
+    if (tab === 'plan') {
+        var cur = document.querySelector('#expertMode .ex-expert-nav-item.active');
+        var first = document.querySelector('#expertMode .ex-expert-nav-item');
+        if (!cur) exNav(first);
+    }
+}
+
+function exNav(el) {
+    if (!el) return;
+    document.querySelectorAll('#expertMode .ex-expert-nav-item').forEach(function (n) {
+        n.classList.toggle('active', n === el);
+    });
+    exRenderModule(el.getAttribute('data-modkey'));
+}
+
+/* ============================================================
+   通用控件 HTML
+   ============================================================ */
+function exToggleSwitch(fieldKey, el) {
+    var on = el.classList.toggle('on');
+    EX2_.PLAN[fieldKey] = on;
+    var txt = el.parentElement.querySelector('.ex-switch-text');
+    if (txt) txt.textContent = on ? '已开启' : '已关闭';
+}
+
+/* 左导航子模块右侧的快捷开关（av84：#398 主动播报/互动回复 8 个子模块免点进卡片即可启停）。
+   要点：①阻止冒泡，避免触发 nav-item 的 exNav 切模块；②同步 EX2_.PLAN；③若被切模块正是当前
+   激活卡片，重渲染右卡片让卡片内「启用」开关保持同源一致；④同步同字段其它开关视觉。 */
+function exNavSwitch(fieldKey, el, event) {
+    if (event && event.stopPropagation) event.stopPropagation();
+    if (event && event.preventDefault) event.preventDefault();
+    var on = el.classList.toggle('on');
+    EX2_.PLAN[fieldKey] = on;
+    // 注(av84-fix): 每个模块仅一个导航开关，不同字段间互不影响。
+    // 只翻转当前开关 + 更新 EX2_.PLAN 即可，绝不遍历同步其它导航开关(否则开一个全开/关一个全关)。
+    // 若被切模块正是当前激活卡片，重渲染右面板让卡内「启用」开关同源一致
+    var navItem = el.closest ? el.closest('.ex-expert-nav-item') : null;
+    var cur = document.querySelector('#expertMode .ex-expert-nav-item.active');
+    if (navItem && cur && navItem === cur) {
+        exRenderModule(cur.getAttribute('data-modkey'));
+    }
+}
+
+function exFieldNumHtml(fieldKey, label, unit, hint) {
+    var v = EX2_.PLAN[fieldKey];
+    var c = EX2_.fieldC[fieldKey] || {};
+    var step = (c.step != null) ? c.step : 1;
+    var min = (c.min != null) ? c.min : 0;
+    var max = (c.max != null) ? c.max : 9999;
+    return '<div class="ex-field">'
+        + '<label class="ex-label">' + label
+        + (hint ? ' <span class="ex-kv">' + hint + '</span>' : '') + '</label>'
+        + '<div class="ex-num-row"><input type="number" class="ex-number" value="' + v + '"'
+        + ' min="' + min + '" max="' + max + '" step="' + step + '"'
+        + ' oninput="exFieldNumChanged(\'' + fieldKey + '\',this)"'
+        + ' onchange="exFieldNumChanged(\'' + fieldKey + '\',this)"'
+        + '><span class="ex-unit">' + (unit || '') + '</span></div></div>';
+}
+function exFieldNumChanged(fieldKey, el) {
+    exClampNum(fieldKey, el);
+    EX2_.PLAN[fieldKey] = parseInt(el.value, 10);
+}
+
+function exBoolCheckboxHtml(fieldKey, label) {
+    var on = !!EX2_.PLAN[fieldKey];
+    return '<label class="ex-check-row"><input type="checkbox" ' + (on ? 'checked' : '')
+        + ' onchange="exToggleBool(\'' + fieldKey + '\',this.checked)">' + label + '</label>';
+}
+function exToggleBool(fieldKey, v) { EX2_.PLAN[fieldKey] = !!v; }
+
+/* 播报顺序二选一 radio（对齐参考站：label + radio[按顺序轮流/随机顺序]）。
+   存储 `_sequential` 布尔语义不变：true=按顺序轮流 / false=随机顺序。 */
+function exRadioSeqHtml(fieldKey, label) {
+    var on = !!EX2_.PLAN[fieldKey];
+    return '<div class="ex-field"><label class="ex-label">' + label + '</label>'
+        + '<div class="ex-radio-seq">'
+        + '<label class="ex-radio' + (on ? ' on' : '') + '"><input type="radio" name="ex_seq_' + fieldKey + '"'
+        + (on ? ' checked' : '') + ' onchange="exSetSeq(\'' + fieldKey + '\',true,this)">'
+        + '<span>按顺序轮流</span></label>'
+        + '<label class="ex-radio' + (on ? '' : ' on') + '"><input type="radio" name="ex_seq_' + fieldKey + '"'
+        + (on ? '' : ' checked') + ' onchange="exSetSeq(\'' + fieldKey + '\',false,this)">'
+        + '<span>随机顺序</span></label></div></div>';
+}
+function exSetSeq(fieldKey, v, el) {
+    EX2_.PLAN[fieldKey] = v;
+    // 高亮当前选中项
+    var row = el.closest('.ex-radio-seq');
+    if (row) {
+        Array.prototype.forEach.call(row.querySelectorAll('.ex-radio'), function (r) {
+            r.classList.toggle('on', r.querySelector('input').checked);
+        });
+    }
+}
+/* 带独立 label 的开关行（参考站「启用 / 允许打断」等：开关在 label 右侧） */
+function exSwitchRowHtml(fieldKey, label) {
+    var on = !!EX2_.PLAN[fieldKey];
+    return '<div class="ex-switch-row-label">'
+        + '<label class="ex-label">' + label + '</label>'
+        + '<label class="ex-switch' + (on ? ' on' : '') + '" onclick="exToggleSwitch(\'' + fieldKey + '\', this)"></label>'
+        + '</div>';
+}
+/* 区块副标题（对齐参考站模板区字幕，如「逼单话术 （固定话术≤200 字，生成话术≤200 字，最多 5 条）」） */
+function exSubtitleHtml(txt) {
+    return '<div class="ex-card-subtitle">' + txt + '</div>';
+}
+
+function exTextHtml(fieldKey, label, ph, hint) {
+    var v = EX2_.PLAN[fieldKey] || '';
+    var lab = (label || hint) ? ('<label class="ex-label">' + label
+        + (hint ? ' <span class="ex-kv">' + hint + '</span>' : '') + '</label>') : '';
+    return '<div class="ex-field">'
+        + lab
+        + '<textarea class="ex-textarea" placeholder="' + (ph || '') + '" maxlength="' + EX2_MAX + '"'
+        + ' oninput="exTextChanged(\'' + fieldKey + '\',this)">' + v + '</textarea>'
+        + '<div class="ex-hint-text" id="exLen_' + fieldKey + '"></div></div>';
+}
+function exTextChanged(fieldKey, el) {
+    EX2_.PLAN[fieldKey] = el.value;
+    var hint = document.getElementById('exLen_' + fieldKey);
+    if (hint) {
+        var n = el.value.length;
+        hint.textContent = (n > EX2_MAX) ? ('⚠ 已超 ' + EX2_MAX + ' 字：' + n + ' / ' + EX2_MAX)
+            : (n + ' / ' + EX2_MAX);
+    }
+}
+
+/* 类型化模板数组（timer/idle）：{type:fixed|generated,text}，每条 select[固定/生成]
+   单条 ≤200 字（av64y 对齐参考站真实界面） */
+function exTypeTplHtml(arrKey) {
+    var arr = EX2_.PLAN[arrKey] || [];
+    var maxCount = exFc(arrKey + '_max_count');
+    var html = '<div class="ex-array-block">';
+    arr.forEach(function (it, i) {
+        var gen = (it.type !== 'fixed');
+        var ml = exLenFor(gen ? 'generated' : 'fixed');
+        var txt = it.text || '';
+        html += '<div class="ex-template-item">'
+            + '<span class="ex-idx">' + (i + 1) + '.</span>'
+            + '<select class="ex-select" onchange="exSetTplType(\'' + arrKey + '\',' + i + ',this)">'
+            + '<option value="fixed"' + (gen ? '' : ' selected') + '>固定</option>'
+            + '<option value="generated"' + (gen ? ' selected' : '') + '>生成</option>'
+            + '</select>'
+            + '<textarea class="ex-input ex-tpl-textarea"'
+            + ' maxlength="' + ml + '"'
+            + ' oninput="exTplTextChanged(\'' + arrKey + '\',' + i + ',this)"'
+            + ' placeholder="话术内容">' + escAttr(txt) + '</textarea>'
+            + '<span class="ex-char-count" id="exCC_' + arrKey + '_' + i + '">' + txt.length + ' / ' + ml + '</span>'
+            + exArrowsHtml(arrKey, i, 'typeTpl')
+            + '</div>';
+    });
+    var disabled = (maxCount && arr.length >= maxCount) ? ' disabled' : '';
+    html += '<button type="button" class="ex-btn ex-btn-add"' + disabled
+        + ' onclick="exAddTypeTpl(\'' + arrKey + '\')">＋ 添加话术</button></div>';
+    return html;
+}
+function exSetTplType(arrKey, idx, el) {
+    var it = EX2_.PLAN[arrKey][idx];
+    if (!it) return;
+    it.type = el.value;
+    // 切换类型后若现文本超新上限则截断（统一 ≤200），再整区重渲染以刷新上限与计数
+    var ml = exLenFor(el.value);
+    if (it.text && it.text.length > ml) it.text = it.text.slice(0, ml);
+    exRefreshPanel();
+}
+function exTplTextChanged(arrKey, idx, el) {
+    var it = EX2_.PLAN[arrKey][idx];
+    if (!it) return;
+    it.text = el.value;
+    var ml = exLenFor(it.type || 'fixed');
+    exUpdCharCount(arrKey + '_' + idx, el, ml);
+}
+function exAddTypeTpl(arrKey) {
+    EX2_.PLAN[arrKey].push({ type: 'generated', text: '' });
+    exRefreshPanel();
+}
+function exMoveTpl(arrKey, idx, dir) {
+    var arr = EX2_.PLAN[arrKey];
+    var to = idx + dir;
+    if (to < 0 || to >= arr.length) return;
+    var tmp = arr[idx]; arr[idx] = arr[to]; arr[to] = tmp;
+    exRefreshPanel();
+}
+function exDelTpl(arrKey, idx) {
+    EX2_.PLAN[arrKey].splice(idx, 1);
+    exRefreshPanel();
+}
+function exArrowsHtml(arrKey, idx, kind) {
+    return '<span class="ex-tpl-actions">'
+        + '<button type="button" class="ex-arrow-btn" title="上移" onclick="exMoveTpl(\'' + arrKey + '\',' + idx + ',-1)">▲</button>'
+        + '<button type="button" class="ex-arrow-btn" title="下移" onclick="exMoveTpl(\'' + arrKey + '\',' + idx + ',1)">▼</button>'
+        + '<button type="button" class="ex-arrow-btn ex-del" title="删除" onclick="exDelTpl(\'' + arrKey + '\',' + idx + ')">删除</button>'
+        + '</span>';
+}
+
+/* 通用：更新某行 “N / 上限” 字数计数（按 arrKey_idx 唯一 id）。
+   maxLen 可选：类型化条目按 type 传入(生成25/固定50)，字符串条目省略默认用固定上限50 */
+function exUpdCharCount(suffix, el, maxLen) {
+    var m = maxLen || EX2_MAX;
+    var cc = document.getElementById('exCC_' + suffix);
+    if (cc) cc.textContent = el.value.length + ' / ' + m;
+}
+
+/* 字符串模板数组（welcome/like/follow/gift/快捷消息）：每行一个字符串，单条 ≤200 字（参考站话术上限） */
+function exStrTplHtml(arrKey, addLabel) {
+    var arr = EX2_.PLAN[arrKey] || [];
+    var maxCount = exFc(arrKey + '_max_count');
+    var html = '<div class="ex-array-block">';
+    arr.forEach(function (s, i) {
+        var txt = String(s || '');
+        html += '<div class="ex-template-item">'
+            + '<span class="ex-idx">' + (i + 1) + '.</span>'
+            + '<textarea class="ex-input ex-tpl-textarea"'
+            + ' maxlength="' + EX2_MAX + '" oninput="exStrTplChanged(\'' + arrKey + '\',' + i + ',this)">'
+            + escAttr(txt) + '</textarea>'
+            + '<span class="ex-char-count" id="exCC_' + arrKey + '_' + i + '">' + txt.length + ' / ' + EX2_MAX + '</span>'
+            + exArrowsHtml(arrKey, i, 'strTpl')
+            + '</div>';
+    });
+    var disabled = (maxCount && arr.length >= maxCount) ? ' disabled' : '';
+    html += '<button type="button" class="ex-btn ex-btn-add"' + disabled
+        + ' onclick="exAddStrTpl(\'' + arrKey + '\')">' + (addLabel || '＋ 添加话术') + '</button></div>';
+    return html;
+}
+function exStrTplChanged(arrKey, idx, el) {
+    EX2_.PLAN[arrKey][idx] = el.value;
+    exUpdCharCount(arrKey + '_' + idx, el);
+}
+function exAddStrTpl(arrKey) { EX2_.PLAN[arrKey].push(''); exRefreshPanel(); }
+
+/* 关键词回复（chat_keywords）：select[固定/生成] + keyword→reply 两列 */
+function exKeywordHtml() {
+    var arr = EX2_.PLAN.chat_keywords || [];
+    var maxCount = exFc('chat_keywords_max_count');
+    var html = '<div class="ex-keyword-area"><div class="ex-kw-head">'
+        + '<span class="ex-kw-th" style="width:64px"></span>'
+        + '<span class="ex-kw-th">触发关键词</span><span class="ex-kw-th">自动回复内容</span><span class="ex-kw-th" style="width:150px"></span></div>';
+    arr.forEach(function (it, i) {
+        var gen = (it.type === 'generated');
+        var rml = exLenFor(it.type || 'fixed');   // 自动回复按类型取上限（统一 ≤200）
+        var reply = String(it.reply || '');
+        html += '<div class="ex-keyword-item">'
+            + '<select class="ex-select" style="min-width:58px" onchange="exKeywordTypeChanged(' + i + ',this)">'
+            + '<option value="fixed"' + (gen ? '' : ' selected') + '>固定</option>'
+            + '<option value="generated"' + (gen ? ' selected' : '') + '>生成</option>'
+            + '</select>'
+            + '<span class="ex-arrow">→</span>'
+            + '<input type="text" class="ex-input" value="' + escAttr(it.keyword || '') + '"'
+            + ' maxlength="' + EX2_MAX + '" placeholder="关键词"'
+            + ' oninput="EX2_.PLAN.chat_keywords[' + i + '].keyword=this.value">'
+            + '<textarea class="ex-input ex-tpl-textarea"'
+            + ' maxlength="' + rml + '" placeholder="自动回复"'
+            + ' oninput="exKeywordReplyChanged(' + i + ',this)">'
+            + escAttr(reply) + '</textarea>'
+            + '<span class="ex-char-count" id="exKCC_' + i + '">' + reply.length + ' / ' + rml + '</span>'
+            + '<span class="ex-tpl-actions">'
+            + '<button type="button" class="ex-arrow-btn" onclick="exMoveKeyword(' + i + ',-1)">▲</button>'
+            + '<button type="button" class="ex-arrow-btn" onclick="exMoveKeyword(' + i + ',1)">▼</button>'
+            + '<button type="button" class="ex-arrow-btn ex-del" onclick="exDelKeyword(' + i + ')">删除</button>'
+            + '</span></div>';
+    });
+    var disabled = (maxCount && arr.length >= maxCount) ? ' disabled' : '';
+    html += '<button type="button" class="ex-btn ex-btn-add"' + disabled
+        + ' onclick="exAddKeyword()">＋ 添加</button></div>';
+    return html;
+}
+function exKeywordTypeChanged(i, el) {
+    var it = EX2_.PLAN.chat_keywords[i];
+    if (!it) return;
+    it.type = el.value;
+    // 切换类型后若自动回复超新上限则截断，再整区重渲染刷新上限与计数
+    var rml = exLenFor(el.value);
+    if (it.reply && it.reply.length > rml) it.reply = it.reply.slice(0, rml);
+    exRefreshPanel();
+}
+function exKeywordReplyChanged(i, el) {
+    var it = EX2_.PLAN.chat_keywords[i];
+    if (!it) return;
+    it.reply = el.value;
+    var cc = document.getElementById('exKCC_' + i);
+    var rml = exLenFor(it.type || 'fixed');
+    if (cc) cc.textContent = el.value.length + ' / ' + rml;
+}
+function exMoveKeyword(i, dir) {
+    var arr = EX2_.PLAN.chat_keywords;
+    var to = i + dir;
+    if (to < 0 || to >= arr.length) return;
+    var tmp = arr[i]; arr[i] = arr[to]; arr[to] = tmp;
+    exRefreshPanel();
+}
+function exAddKeyword() { EX2_.PLAN.chat_keywords.push({ type: 'fixed', keyword: '', reply: '' }); exRefreshPanel(); }
+function exDelKeyword(i) { EX2_.PLAN.chat_keywords.splice(i, 1); exRefreshPanel(); }
+
+/* 屏蔽词（chat_blockwords）：tag 输入 + 计数徽标 */
+function exBlockwordHtml() {
+    var arr = EX2_.PLAN.chat_blockwords || [];
+    var html = '<div class="ex-blockword-area">';
+    if (arr.length === 0) {
+        html += '<span class="ex-kv">屏蔽词 ' + arr.length + ' 个</span><span class="ex-tag-add" onclick="exAddBlockwordPrompt()">＋ 添加</span>';
+    } else {
+        arr.forEach(function (w, i) {
+            html += '<span class="ex-tag">' + escAttr(w)
+                + '<span class="ex-tag-x" onclick="exDelBlockword(' + i + ')">×</span></span>';
+        });
+        html += '<span class="ex-kv">屏蔽词 ' + arr.length + ' 个</span><span class="ex-tag-add" onclick="exAddBlockwordPrompt()">＋ 添加</span>';
+    }
+    html += '</div>';
+    return html;
+}
+function exAddBlockwordPrompt() {
+    var w = prompt('输入要屏蔽的词（包含该词的弹幕将被忽略）：');
+    if (w && w.trim()) {
+        EX2_.PLAN.chat_blockwords.push(w.trim());
+        exRefreshPanel();
+    }
+}
+function exDelBlockword(i) { EX2_.PLAN.chat_blockwords.splice(i, 1); exRefreshPanel(); }
+
+/* 优先级表 */
+/* 模块优先级表（对齐参考站：8 行「权重 number + ▲▼」，含恢复默认，无集中队列组）
+   展示顺序数组；▲▼ 调整后重建 module_priorities 键序（持久化），权重值不变。 */
+var EX2_PRI_DEFAULT = { manual: 100, timer: 85, time_announce: 82, gift: 75, chat: 60, follow: 50, like: 40, welcome: 30 };
+var EX2_PRI_ORDER = [
+    ['manual', '手动指挥', '🎙️'], ['timer', '定时逼单', '⏰'],
+    ['time_announce', '随机报时', '🕗'], ['gift', '礼物反馈', '🎁'],
+    ['chat', '弹幕互动', '🗨️'], ['follow', '关注反馈', '❤️'],
+    ['like', '点赞反馈', '👍'], ['welcome', '进入欢迎', '👋'],
+];
+function exPriHtml() {
+    var pri = EX2_.PLAN.module_priorities || {};
+    var html = '<div class="ex-hint-text">数值越高优先级越高，高优先级模块会优先播报。可通过箭头快速调整排序。</div>';
+    html += '<div class="ex-priority-list">';
+    EX2_PRI_ORDER.forEach(function (r, i) {
+        var key = r[0];
+        var val = (pri[key] != null) ? pri[key] : 0;
+        html += '<div class="ex-priority-item">'
+            + '<span class="ex-priority-rank">' + (i + 1) + '</span>'
+            + '<span class="ex-priority-emoji">' + r[2] + '</span>'
+            + '<span class="ex-priority-name">' + r[1] + '</span>'
+            + '<input type="number" class="ex-number" value="' + val + '"'
+            + ' min="1" max="200" step="5"'
+            + ' onchange="exSetPri(\'' + key + '\',this.value)">'
+            + '<span class="ex-tpl-actions">'
+            + '<button type="button" class="ex-arrow-btn" onclick="exMovePri(' + i + ',-1)">▲</button>'
+            + '<button type="button" class="ex-arrow-btn" onclick="exMovePri(' + i + ',1)">▼</button>'
+            + '</span></div>';
+    });
+    html += '</div>';
+    return html;
+}
+function exSetPri(key, val) {
+    var c = EX2_.fieldC.module_priority || {};
+    var v = parseInt(val, 10); if (isNaN(v)) return;
+    if (c.min != null && v < c.min) v = c.min;
+    if (c.max != null && v > c.max) v = c.max;
+    EX2_.PLAN.module_priorities[key] = v;
+}
+function exMovePri(idx, dir) {
+    var to = idx + dir;
+    if (to < 0 || to >= EX2_PRI_ORDER.length) return;
+    var t = EX2_PRI_ORDER[idx]; EX2_PRI_ORDER[idx] = EX2_PRI_ORDER[to]; EX2_PRI_ORDER[to] = t;
+    // 依新顺序重建 module_priorities 键序
+    var pri = EX2_.PLAN.module_priorities || {};
+    var np = {};
+    EX2_PRI_ORDER.forEach(function (r) {
+        if (pri[r[0]] != null) np[r[0]] = pri[r[0]];
+    });
+    EX2_.PLAN.module_priorities = np;
+    exRefreshPanel();
+}
+function exResetPri() {
+    EX2_.PLAN.module_priorities = {};
+    var keys = Object.keys(EX2_PRI_DEFAULT);
+    // 依当前展示顺序回填默认权重
+    EX2_PRI_ORDER.forEach(function (r) {
+        EX2_.PLAN.module_priorities[r[0]] = EX2_PRI_DEFAULT[r[0]];
+    });
+    exRefreshPanel();
+    exToast('ℹ️ 已恢复默认优先级');
+}
+
+function escAttr(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/* ============================================================
+   plan 右侧面板渲染入口：按模块 key 渲染 config-card
+   ============================================================ */
+var EX2_MODULE_TITLES = {
+    timer: '定时逼单', timeAnnounce: '随机报时', idle: '防冷场',
+    welcome: '进入欢迎', chat: '弹幕互动', like: '点赞反馈',
+    follow: '关注反馈', gift: '礼物反馈', base: '基础设置',
+    manual: '手动指挥', priority: '模块优先级',
+};
+function exRenderModule(key) {
+    var panel = document.getElementById('exPlanPanel');
+    if (!panel) return;
+    var title = EX2_MODULE_TITLES[key] || key;
+    // 参考站 timer/idle 卡片标题带条数（如「定时逼单 5 条」）
+    if (key === 'timer' || key === 'idle') {
+        var _arr = EX2_.PLAN[(key === 'timer' ? 'timer_templates' : 'idle_templates')];
+        title += ' ' + ((_arr && _arr.length) || 0) + ' 条';
+    }
+    var icons = { timer: '⏰', timeAnnounce: '🕗', idle: '💬', welcome: '👋', chat: '🗨️',
+        like: '👍', follow: '❤️', gift: '🎁', base: '⚙️', manual: '🎙️', priority: '🔢' };
+    var html = '<div class="ex-config-card">'
+        + '<div class="ex-card-title"><span class="ex-title-icon">' + (icons[key] || '⚙️') + '</span>' + title
+        + (key === 'priority'
+            ? '<button type="button" class="ex-pri-reset-btn" onclick="exResetPri()">恢复默认</button>'
+            : '')
+        + '</div>';
+    html += exModuleBody(key);
+    html += '</div>';
+    panel.innerHTML = html;
+}
+function exModuleBody(key) {
+    var b = '';
+    switch (key) {
+        case 'timer':
+            b += exSwitchRowHtml('timer_enabled', '启用');
+            b += exFieldNumHtml('timer_interval', '播报间隔', '秒', '多少秒自动播报一次逼单话术');
+            b += exRadioSeqHtml('timer_sequential', '播报顺序');
+            b += exSubtitleHtml('逼单话术 （固定话术≤' + EX2_MAX + ' 字，生成话术≤' + EX2_MAXG + ' 字，最多 ' + exFc('timer_templates_max_count') + ' 条）');
+            b += exTypeTplHtml('timer_templates');
+            break;
+        case 'timeAnnounce':
+            b += exSwitchRowHtml('time_announce_enabled', '启用');
+            b += exFieldNumHtml('time_announce_min_interval', '最短间隔', '秒', '两次报时之间的最短间隔');
+            b += exFieldNumHtml('time_announce_max_interval', '最长间隔', '秒', '两次报时之间的最长间隔');
+            b += '<div class="ex-field"><label class="ex-label">报时文字</label>'
+                + '<span class="ex-kv" style="display:block;margin-bottom:6px">（后台管理配置，前端不可修改）</span>'
+                + '<input type="text" class="ex-input" readonly value="' + escAttr(EX2_.PLAN.time_announce_text || '') + '"></div>';
+            break;
+        case 'idle':
+            b += exSwitchRowHtml('idle_enabled', '启用');
+            b += exFieldNumHtml('idle_interval', '播报间隔', '秒', '距上一条弹幕多久视为空闲，触发防冷场话术');
+            b += exRadioSeqHtml('idle_sequential', '播报顺序');
+            b += exSwitchRowHtml('idle_interruptible', '允许打断');
+            b += exSubtitleHtml('防冷场话术 （固定话术≤' + EX2_MAX + ' 字，生成话术≤' + EX2_MAXG + ' 字，最多 ' + exFc('idle_templates_max_count') + ' 条）');
+            b += exTypeTplHtml('idle_templates');
+            break;
+        case 'welcome':
+            b += exSwitchRowHtml('welcome_enabled', '启用');
+            b += exFieldNumHtml('welcome_interval', '回复间隔', '秒', '同一观众多久内只欢迎一次');
+            b += exFieldNumHtml('welcome_queue_length', '队列长度', '条', '可并发等待播报的条数');
+            b += exRadioSeqHtml('welcome_sequential', '模板顺序');
+            b += exSubtitleHtml('欢迎模板 （支持 {name} 变量，每条 ≤' + EX2_MAX + ' 字）');
+            b += exStrTplHtml('welcome_templates', '＋ 添加模板');
+            break;
+        case 'chat':
+            b += exSwitchRowHtml('chat_enabled', '启用');
+            b += exFieldNumHtml('chat_reply_interval', '回复间隔', '秒', '同设备两次自动回复的最短间隔');
+            b += exFieldNumHtml('chat_queue_length', '队列长度', '条', '可并发等待播报的条数');
+            b += '<div class="ex-card-subtitle">互动模板 （支持 {name} {text}，≤' + EX2_MAX + ' 字）</div>';
+            b += exTextHtml('chat_template', '', '例如：{name} 说：{text}，你回答问题的时候称呼 {name} 的简称。');
+            b += '<div class="ex-card-subtitle" style="margin-top:18px">关键词回复 （关键词 → 自动回复，支持 {name} {text} 等变量）</div>';
+            b += exKeywordHtml();
+            b += '<div style="margin-top:18px">' + exBlockwordHtml() + '</div>';
+            break;
+        case 'like':
+            b += exSwitchRowHtml('like_enabled', '启用');
+            b += exFieldNumHtml('like_reply_interval', '回复间隔', '秒');
+            b += exFieldNumHtml('like_queue_length', '队列长度', '条', '可并发等待播报的条数');
+            b += exRadioSeqHtml('like_sequential', '模板顺序');
+            b += exSubtitleHtml('点赞模板 （支持 {name} {like_cnt}，每条 ≤' + EX2_MAX + ' 字）');
+            b += exStrTplHtml('like_templates', '＋ 添加模板');
+            break;
+        case 'follow':
+            b += exSwitchRowHtml('follow_enabled', '启用');
+            b += exFieldNumHtml('follow_reply_interval', '回复间隔', '秒');
+            b += exFieldNumHtml('follow_queue_length', '队列长度', '条', '可并发等待播报的条数');
+            b += exRadioSeqHtml('follow_sequential', '模板顺序');
+            b += exSubtitleHtml('关注模板 （支持 {name}，每条 ≤' + EX2_MAX + ' 字）');
+            b += exStrTplHtml('follow_templates', '＋ 添加模板');
+            break;
+        case 'gift':
+            b += exSwitchRowHtml('gift_enabled', '启用');
+            b += exFieldNumHtml('gift_reply_interval', '回复间隔', '秒');
+            b += exFieldNumHtml('gift_queue_length', '队列长度', '条', '可并发等待播报的条数');
+            b += exRadioSeqHtml('gift_sequential', '模板顺序');
+            b += exSubtitleHtml('礼物模板 （支持 {name} {gift_name} {gift_cnt} {gift_value}，每条 ≤' + EX2_MAX + ' 字）');
+            b += exStrTplHtml('gift_templates', '＋ 添加模板');
+            break;
+        case 'base':
+            b += exFieldNumHtml('dedup_interval', '去重间隔', '秒', '同一内容多久内不重复触发');
+            b += exFieldNumHtml('stale_threshold', '消息过期时间', '秒', '超过该时间的消息不再处理');
+            b += exBoolCheckboxHtml('skip_numeric_names', '跳过数字昵称');
+            b += exBoolCheckboxHtml('skip_star_names', '跳过特殊符号昵称');
+            break;
+        case 'manual':
+            b += '<div class="ex-card-subtitle">手动模板 （支持 {text}，≤' + EX2_MAX + ' 字）</div>';
+            b += exTextHtml('manual_template', '', '🎤 老板 说: {text}', '');
+            b += '<div class="ex-card-subtitle" style="margin-top:18px">快捷消息 （每条 ≤' + EX2_MAX + ' 字）</div>';
+            b += exStrTplHtml('manual_quick_messages', '＋ 添加快捷消息');
+            break;
+        case 'priority':
+            b += exPriHtml();
+            break;
+    }
+    return b;
+}
+function exRefreshPanel() {
+    var cur = document.querySelector('#expertMode .ex-expert-nav-item.active');
+    if (cur) exRenderModule(cur.getAttribute('data-modkey'));
+}
+
+/* ============================================================
+   保存 / 导出 / 导入（#259）
+   ============================================================ */
+function exSave() {
+    var active = document.querySelector('#expertMode .ex-expert-tab-item.active');
+    if (active && active.getAttribute('data-tab') === 'plan') {
+        exSavePlan();
+    } else if (active && active.getAttribute('data-tab') === 'agent') {
+        exSaveAgent();
+    } else {
+        exSaveModel();
+    }
+}
+/* ---- 设备页「📦 保存到商品库」（2026-09-03）：把当前设备专家参数存成商品库模板 ---- */
+function exSaveToProduct() {
+    if (!EX2_.DEVICE_ID) { exToast('❌ 请先在设备上生成配置'); return; }
+    var llmPidRaw = (document.getElementById('exLlmPid') || {}).value || '__auto__';
+    var llmModel = (document.getElementById('exLlmModel') || {}).value || '';
+    var llmProvider = (llmPidRaw === '__auto__') ? null : parseInt(llmPidRaw, 10);
+    var vid = (EX2_.voiceDirty && EX2_.pendingVoice) ? EX2_.pendingVoice : EX2_.voiceBaseId;
+    var payload = {
+        device_id: EX2_.DEVICE_ID,
+        system_prompt: (document.getElementById('exAgentPrompt') || {}).value || '',
+        plan: EX2_.PLAN,
+        llm_provider_id: llmProvider,
+        llm_model: llmModel,
+        voice_id: vid || '',
+    };
+    if (!confirm('把当前「智能体 + 话术配置 + 模型 + 音色」整套参数存为一个商品模板吗？\n（只存进商品库，不改动设备实时配置）')) return;
+    fetch('/client/products/from-device', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+            if (res.ok && res.j.ok) {
+                if (confirm('✅ 已保存到商品库「' + (res.j.name || '') + '」。\n是否前往商品库查看 / 修改？')) {
+                    location.href = '/client/products';
+                }
+            } else { exToast('❌ ' + (res.j.error || '保存失败')); }
+        }).catch(function (e) { exToast('❌ 网络错误：' + e.message); });
+}
+function exSavePlan() {
+    if (EX2_.PRODUCT_ID > 0) { exProductSave(); return; }   // 商品编辑态 → 写回商品，不碰设备
+    var payload = {
+        device_id: EX2_.DEVICE_ID,
+        system_prompt: (document.getElementById('exAgentPrompt') || {}).value || '',
+        plan: EX2_.PLAN,
+    };
+    fetch('/client/speech-config/expert/plan-save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+            if (res.ok && res.j.ok) { exToast('✅ 话术配置已保存'); }
+            else { exToast('❌ ' + (res.j.error || '保存失败')); }
+        }).catch(function (e) { exToast('❌ 网络错误：' + e.message); });
+}
+function exSaveAgent() {
+    if (EX2_.PRODUCT_ID > 0) { exProductSave(); return; }   // 商品编辑态 → 写回商品
+    // agent 提示词也一并走 plan-save（后端已把 persona_prompt 作为 system_prompt 编辑对象）
+    var prompt = (document.getElementById('exAgentPrompt') || {}).value || '';
+    if (prompt === EX2_.SYSTEM_INITIAL) {
+        exToast('ℹ️ 提示词没有改动');
+        return;
+    }
+    var payload = { device_id: EX2_.DEVICE_ID, system_prompt: prompt };
+    fetch('/client/speech-config/expert/plan-save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+            if (res.ok && res.j.ok) {
+                EX2_.SYSTEM_INITIAL = prompt;
+                exToast('✅ 角色提示词已保存');
+            } else { exToast('❌ ' + (res.j.error || '保存失败')); }
+        }).catch(function (e) { exToast('❌ 网络错误：' + e.message); });
+}
+
+/* ---- av97：防刷屏名单（设备级） ---- */
+function _floodNameList(raw) {
+    // 与后端 parse_flood_names 同口径：换行 / 逗号 / 顿号 / 分号 / 竖线 / JSON 数组
+    var s = (raw || '').trim();
+    if (!s) return [];
+    if (s.charAt(0) === '[') {
+        try { var arr = JSON.parse(s); if (arr && arr.length !== undefined) s = arr.join('\n'); } catch (e) { }
+    }
+    var parts = s.split(/[\n\r,，、;；|]+/);
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+        var t = parts[i].trim();
+        if (t && out.indexOf(t) < 0) out.push(t);
+    }
+    return out;
+}
+function exUpdateFloodCount() {
+    var el = document.getElementById('exFloodNames');
+    var c = document.getElementById('exFloodCount');
+    if (!el || !c) return;
+    var n = _floodNameList(el.value).length;
+    c.textContent = n + '个';
+    c.style.color = n > 0 ? '#0ea5e9' : '#94a3b8';
+}
+function exReloadFloodNames() {
+    exLoadConfig();
+    exToast('↻ 已重新载入名单');
+}
+function exSaveFloodNames() {
+    var el = document.getElementById('exFloodNames');
+    if (!el) return;
+    var raw = el.value || '';
+    var names = _floodNameList(raw);
+    // 只认设备态；商品模板无此列
+    if (typeof PRODUCT_MODE !== 'undefined' && PRODUCT_MODE) {
+        exToast('ℹ️ 名单是设备级配置，商品模板不含此项');
+        return;
+    }
+    var payload = { device_id: EX2_.DEVICE_ID, flood_filter_names: raw };
+    fetch('/client/speech-config/expert/save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+            if (res.ok && res.j.ok) {
+                exUpdateFloodCount();
+                exToast(names.length > 0
+                    ? ('✅ 已保存 ' + names.length + ' 个账号，他们发言不会触发 AI 应答')
+                    : '✅ 已清空名单（恢复仅自动兜底过滤）');
+            } else { exToast('❌ ' + (res.j.error || '保存失败')); }
+        }).catch(function (e) { exToast('❌ 网络错误：' + e.message); });
+}
+
+/* ---- model tab：LLM + 音色 ---- */
+function exInitModelTab() {
+    // 服务商下拉初值（dev_llm.provider_id → __auto__）
+    var devPid = {{ (dev_llm.provider_id if dev_llm and dev_llm.provider_id else '')|tojson }};
+    var pidSel = document.getElementById('exLlmPid');
+    var modelIn = document.getElementById('exLlmModel');
+    if (pidSel) pidSel.value = (devPid ? String(devPid) : '__auto__');
+    if (modelIn) modelIn.value = {{ (dev_llm.model if dev_llm and dev_llm.model else '')|tojson }};
+    if (modelIn) modelIn.addEventListener('input', function () { EX2_.llmDirty = true; });
+    if (pidSel) pidSel.addEventListener('change', function () { EX2_.llmDirty = true; });
+    var ap = document.getElementById('exAgentPrompt');
+    if (ap) ap.addEventListener('input', function () { EX2_.agentDirty = true; });
+}
+function exSaveModel() {
+    if (EX2_.PRODUCT_ID > 0) { exProductSave(); return; }   // 商品编辑态 → 写回商品
+    // LLM（若改动）→ expert/model
+    var llmDone = Promise.resolve();
+    var pidRaw = (document.getElementById('exLlmPid') || {}).value || '__auto__';
+    var modelName = (document.getElementById('exLlmModel') || {}).value || '';
+    if (EX2_.llmDirty) {
+        llmDone = fetch('/client/speech-config/expert/model', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ device_id: EX2_.DEVICE_ID, llm_provider_id: pidRaw, llm_model: modelName }),
+        }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+            .then(function (res) {
+                if (!res.ok || !res.j.ok) throw new Error(res.j.error || '大模型保存失败');
+                EX2_.llmDirty = false;
+            });
+    }
+    // 音色（若改动）→ expert/save {voice_id}（同步 device.tts_voice）
+    var voiceDone = Promise.resolve();
+    if (EX2_.voiceDirty) {
+        var vid = EX2_.pendingVoice || '';
+        voiceDone = fetch('/client/speech-config/expert/save', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ device_id: EX2_.DEVICE_ID, voice_id: vid }),
+        }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+            .then(function (res) {
+                if (!res.ok || !res.j.ok) throw new Error(res.j.error || '音色保存失败');
+                EX2_.voiceDirty = false;
+                EX2_.voiceBaseId = vid;
+                VOICE_DATA.current_id = vid;   // 保持后续弹窗基准一致
+            });
+    }
+    var p = document.getElementById('exAgentPrompt');
+    if (p) EX2_.agentDirty = false;
+    Promise.all([llmDone, voiceDone]).then(function () {
+        exToast('✅ 模型与音色设置已保存');
+    }).catch(function (err) {
+        exToast('❌ ' + err.message);
+    });
+}
+
+/* ---- 商品编辑态统一保存（2026-09-03）：写回商品库该商品，绝不写任何设备 ---- */
+function exProductSave() {
+    var pid = EX2_.PRODUCT_ID;
+    if (!pid) { exToast('❌ 商品上下文缺失'); return; }
+    var llmPidRaw = (document.getElementById('exLlmPid') || {}).value || '__auto__';
+    var llmModel = (document.getElementById('exLlmModel') || {}).value || '';
+    var llmProvider = (llmPidRaw === '__auto__') ? null : parseInt(llmPidRaw, 10);
+    var vid = (EX2_.voiceDirty && EX2_.pendingVoice) ? EX2_.pendingVoice : EX2_.voiceBaseId;
+    var payload = {
+        product_id: pid,
+        system_prompt: (document.getElementById('exAgentPrompt') || {}).value || '',
+        plan: EX2_.PLAN,
+        llm_provider_id: llmProvider,
+        llm_model: llmModel,
+        voice_id: vid || '',
+    };
+    fetch('/client/products/' + pid + '/save', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (res) {
+            if (res.ok && res.j.ok) {
+                EX2_.SYSTEM_INITIAL = payload.system_prompt;
+                EX2_.voiceBaseId = vid || '';
+                EX2_.voiceDirty = false; EX2_.llmDirty = false; EX2_.agentDirty = false;
+                exToast('✅ 已保存到商品「' + (res.j.name || '') + '」');
+            } else { exToast('❌ ' + (res.j.error || '保存失败')); }
+        }).catch(function (e) { exToast('❌ 网络错误：' + e.message); });
+}
+
+/* ---- 导出 / 导入 ---- */
+function exExport() {
+    var out = {
+        version: 1, exported_at: new Date().toISOString(),
+        system_prompt: (document.getElementById('exAgentPrompt') || {}).value || '',
+        plan: EX2_.PLAN,
+    };
+    var blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'fanyue-expert-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(a.href);
+    exToast('📤 已导出当前话术配置');
+}
+function exImport() {
+    var input = document.createElement('input');
+    input.type = 'file'; input.accept = '.json,application/json';
+    input.onchange = function () {
+        var file = input.files && input.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+            try {
+                var obj = JSON.parse(ev.target.result);
+                if (!obj || typeof obj !== 'object') throw new Error('文件格式不对');
+                var plan = obj.plan;
+                if (!plan || typeof plan !== 'object') throw new Error('缺少 plan 字段');
+                if (typeof obj.system_prompt === 'string') {
+                    var ap = document.getElementById('exAgentPrompt');
+                    if (ap) ap.value = obj.system_prompt;
+                }
+                EX2_.PLAN = mergePlanDefaults(plan);
+                if (confirm('已解析导入文件，是否覆盖当前「话术配置」并切到话术 tab 预览？（点「保存修改」才真正写入）')) {
+                    exTab('plan');
+                    var first = document.querySelector('#expertMode .ex-expert-nav-item');
+                    exNav(first);
+                    exToast('📥 已导入，可逐项检查后点「保存修改」');
+                }
+            } catch (e) {
+                exToast('❌ 导入失败：' + e.message);
+            }
+        };
+        reader.readAsText(file);
+    };
+    input.click();
+}
+/* 导入时用后端默认补齐缺失键（简单起见：仅深合并已有的默认 JSON，运行时由后端再兜底） */
+function mergePlanDefaults(patch) {
+    var base = {{ (plan_ctx.defaults if plan_ctx and plan_ctx.defaults else {})|tojson }};
+    var out = JSON.parse(JSON.stringify(base || {}));
+    function assign(t, s) {
+        Object.keys(s).forEach(function (k) {
+            if (s[k] === null || s[k] === undefined) return;
+            if (Array.isArray(s[k])) { t[k] = JSON.parse(JSON.stringify(s[k])); }
+            else if (typeof s[k] === 'object') { if (!t[k] || typeof t[k] !== 'object') t[k] = {}; assign(t[k], s[k]); }
+            else { t[k] = s[k]; }
+        });
+    }
+    assign(out, patch);
+    return out;
+}
+
+/* ---- toast ---- */
+function exToast(msg) {
+    var t = document.getElementById('exToastBox');
+    if (!t) {
+        t = document.createElement('div');
+        t.id = 'exToastBox'; t.className = 'ex-toast';
+        document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(EX2_._toastTimer);
+    EX2_._toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2600);
+}
+
+/* ---- 初始化 ---- */
+(function exInit() {
+    exInitModelTab();
+    // 商品编辑态（PRODUCT_MODE）：页内只有专家模式，#expertMode 默认 display:none，
+    // 必须显式加 .on 使其可见，否则从商品库「修改」进入后专家区空白（2026-09-06 av72 修复）。
+    if (PRODUCT_MODE) {
+        var exEl = document.getElementById('expertMode');
+        if (exEl) exEl.classList.add('on');
+    }
+    // 若从智能切过来时专家 HTML 已渲染，默认渲染首个模块
+    var first = document.querySelector('#expertMode .ex-expert-nav-item');
+    if (first && !document.querySelector('#expertMode .ex-expert-nav-item.active')) {
+        exNav(first);
+    }
+})();
+</script>
+{% endif %}
+{% endblock %}

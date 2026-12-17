@@ -1,0 +1,184 @@
+{% extends "client/base.html" %}
+{% block title %}工作台{% endblock %}
+{% block content %}
+<div class="page">
+  <!-- ===== 页头 ===== -->
+  <div class="page-head">
+    <div>
+      <h1>工作台</h1>
+      <div class="sub">你好，{{ customer.nickname }}。这里是你的 AI 直播卖货运营概览。</div>
+    </div>
+    <div class="ph-actions">
+      <a href="/client/broadcast" class="btn btn-primary">🎬 去开播</a>
+    </div>
+  </div>
+
+  <!-- ===== 需求28：系统公告（admin 后台发布后同步到这里）===== -->
+  {% if announcements %}
+  <div class="ann-wrap">
+    {% for a in announcements %}
+    <div class="ann ann-{{ a.level }}" data-ann-id="{{ a.id }}">
+      <span class="ann-ico">📢</span>
+      <div class="ann-body">
+        <div class="ann-title">{{ a.title }}
+          <span class="ann-date">{{ a.published_at|localtime("%Y-%m-%d") }}</span>
+          {% if a.is_pinned %}<span class="ann-pin">置顶</span>{% endif %}
+        </div>
+        <div class="ann-text">{{ a.content }}</div>
+      </div>
+      <button type="button" class="ann-x" onclick="dismissAnn({{ a.id }})" title="我知道了">×</button>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- ===== 概览统计 ===== -->
+  <div class="stat-grid">
+    <div class="stat-card accent">
+      <div class="k"><span class="si">⚡</span>AI 直播算力</div>
+      {% if customer.compute_expires_at and customer.compute_expires_at > now %}
+      <div class="v">{{ customer.compute_expires_at.strftime('%Y-%m-%d') }}<span class="unit">到期</span></div>
+      {% if daily_limit.limit_hours %}
+      <div class="d"{% if daily_limit.exhausted %} style="color:#b45309;font-weight:600"{% endif %}>
+        ⏱ {{ daily_limit.text }}
+      </div>
+      {% else %}
+      <div class="d">算力有效期内可正常开播</div>
+      {% endif %}
+      {% else %}
+      <div class="v">未激活</div>
+      <a href="/client/devices" class="btn btn-primary" style="margin-top:auto; align-self:flex-start">去设备管理激活算力码</a>
+      {% endif %}
+    </div>
+    <div class="stat-card">
+      <div class="k"><span class="si">📱</span>我的设备</div>
+      <div class="v">{{ devices|length }}<span class="unit">台</span></div>
+      <div class="d">已绑定可开播设备</div>
+    </div>
+    <div class="stat-card">
+      <div class="k"><span class="si">🧠</span>今日模型消费</div>
+      <div class="v">{{ recent_orders|length }}<span class="unit">笔</span></div>
+      <div class="d">最近对话 / 话术生成记录</div>
+    </div>
+  </div>
+
+  <!-- ===== 我的设备 ===== -->
+  <div class="panel">
+    <div class="card-head">
+      <h2>我的设备</h2>
+      <div class="ch-actions">
+        <a href="/client/bind-device" class="btn btn-sm btn-primary">绑定 / 管理设备</a>
+      </div>
+    </div>
+    <table class="table">
+      <thead>
+        <tr>
+          <th>设备 ID</th>
+          <th>MAC</th>
+          <th>状态</th>
+          <th>绑定时间</th>
+          <th>最后心跳</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in devices %}
+        <tr>
+          <td><code>{{ d.device_id }}</code></td>
+          <td><code>{{ d.mac or '—' }}</code></td>
+          <td><span class="tag tag-{{ d.status }}">{{ d.status }}</span></td>
+          <td class="muted">{{ d.bound_at.strftime("%Y-%m-%d %H:%M") if d.bound_at else '—' }}</td>
+          <td class="muted">{{ d.last_seen_at.strftime("%m-%d %H:%M") if d.last_seen_at else '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="muted center">还没绑定设备，<a href="/client/bind-device">立即绑定</a></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ===== 最近消费 ===== -->
+  <div class="panel">
+    <div class="card-head">
+      <h2>最近消费</h2>
+    </div>
+    <table class="table">
+      <thead>
+        <tr>
+          <th>订单 ID</th>
+          <th>模型</th>
+          <th>Tokens</th>
+          <th>扣款</th>
+          <th>时间</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for o in recent_orders %}
+        <tr>
+          <td><code>{{ o.order_id[:16] }}…</code></td>
+          <td>{{ o.model_name }}</td>
+          <td>{{ o.total_tokens }}</td>
+          <td class="money">¥ {{ "%.2f"|format(o.amount_cents / 100) }}</td>
+          <td class="muted">{{ o.created_at|localtime("%m-%d %H:%M:%S") }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="muted center">暂无消费</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ===== 需求28：本区块原为版本记录卡片，现已下线；面向客户的信息触达改由上方「系统公告」承担 ===== -->
+</div>
+
+<style>
+/* 需求28：系统公告横幅 */
+.ann-wrap { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+.ann {
+  position: relative; display: flex; gap: 10px; align-items: flex-start;
+  background: #fff; border: 1px solid var(--line); border-left: 4px solid #3b82f6;
+  border-radius: 10px; padding: 12px 40px 12px 14px;
+}
+.ann.ann-warning { border-left-color: #f59e0b; background: #fffbeb; }
+.ann.ann-success { border-left-color: #10b981; background: #f0fdf4; }
+.ann.ann-info { background: #eff6ff; }
+.ann-ico { font-size: 16px; line-height: 1.3; }
+.ann-body { flex: 1; min-width: 0; }
+.ann-title { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+.ann-date { font-size: 11px; font-weight: 400; color: var(--muted, #94a3b8); margin-left: 8px; }
+.ann-pin {
+  font-size: 10px; font-weight: 600; background: #fbbf24; color: #92400e;
+  padding: 1px 6px; border-radius: 8px; margin-left: 6px; vertical-align: 1px;
+}
+.ann-text { font-size: 13px; color: var(--text); line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+.ann-x {
+  position: absolute; top: 8px; right: 10px; width: 22px; height: 22px; cursor: pointer;
+  border: none; background: transparent; color: var(--muted, #94a3b8); font-size: 17px; line-height: 1;
+}
+.ann-x:hover { color: var(--text); }
+@media (max-width: 900px) {
+  .stat-card.accent .v { font-size: 20px; }
+}
+</style>
+<script>
+/* 公告「我知道了」：记在浏览器本地，同一条公告不再重复打扰。
+   刻意不做服务端已读 —— 换设备/清缓存会再看一次，公告本就该被看到。 */
+function dismissAnn(id) {
+  try {
+    var s = JSON.parse(localStorage.getItem('fanyue_ann_read') || '[]');
+    if (s.indexOf(id) < 0) s.push(id);
+    localStorage.setItem('fanyue_ann_read', JSON.stringify(s));
+  } catch (e) {}
+  var el = document.querySelector('[data-ann-id="' + id + '"]');
+  if (el) el.remove();
+}
+(function () {
+  try {
+    var s = JSON.parse(localStorage.getItem('fanyue_ann_read') || '[]');
+    if (!s.length) return;
+    document.querySelectorAll('[data-ann-id]').forEach(function (el) {
+      if (s.indexOf(parseInt(el.getAttribute('data-ann-id'), 10)) >= 0) el.remove();
+    });
+  } catch (e) {}
+})();
+</script>
+{% endblock %}

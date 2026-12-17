@@ -1,0 +1,882 @@
+{% extends "client/base.html" %}
+{% block title %}直播话术配置 - 专家模式{% endblock %}
+{% block crumb %}直播话术配置 / 专家模式{% endblock %}
+{% block content %}
+<style>
+/* —— 专家模式子 tab（智能体 / 话术 / 模型）—— 仅本页，不动 client.css —— */
+.ex-tabs { display:flex; gap:8px; flex-wrap:wrap; margin:2px 0 18px; }
+.ex-tab {
+  display:inline-flex; align-items:center; gap:7px;
+  padding:9px 18px; font-size:14px; font-weight:600; color:#64748b;
+  background:#f1f5f9; border:1px solid #e2e8f0; border-radius:10px;
+  cursor:pointer; transition:all .15s; user-select:none;
+}
+.ex-tab:hover { color:#1f2937; background:#eef2f7; }
+.ex-tab.active {
+  color:#fff; background:linear-gradient(135deg,#ff6b35 0%,#ff4d2e 100%);
+  border-color:transparent; box-shadow:0 3px 10px rgba(255,77,46,.22);
+}
+.ex-panel { display:none; }
+.ex-panel.active { display:block; }
+.ex-panel-head {
+  display:flex; align-items:center; justify-content:space-between;
+  margin-bottom:14px; gap:12px; flex-wrap:wrap;
+}
+.ex-panel-head h3 { font-size:16px; margin:0; color:#1e293b; }
+.ex-panel-head .ex-sub { color:#94a3b8; font-size:12px; margin-top:3px; }
+
+/* 话术库表格 */
+.ex-tbl { width:100%; border-collapse:collapse; background:#fff; border-radius:12px; overflow:hidden; border:1px solid #eef2f6; }
+.ex-tbl th { background:#f8fafc; font-size:12px; color:#64748b; text-align:left; padding:11px 14px; font-weight:600; }
+.ex-tbl td { padding:12px 14px; border-top:1px solid #f1f5f9; vertical-align:top; }
+.ex-tbl tr:hover td { background:#fcfcfd; }
+.ex-tag { display:inline-block; padding:2px 9px; border-radius:6px; background:#fff0e9; color:#e8541f; font-size:11px; }
+.ex-title { font-weight:600; color:#1e293b; }
+.ex-content { color:#475569; font-size:13px; white-space:pre-wrap; word-break:break-word; }
+.ex-toggle { position:relative; width:40px; height:22px; border-radius:12px; background:#e2e8f0; border:none; cursor:pointer; transition:background .15s; }
+.ex-toggle.on { background:#34d399; }
+.ex-toggle::after { content:''; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:#fff; transition:left .15s; box-shadow:0 1px 3px rgba(0,0,0,.2); }
+.ex-toggle.on::after { left:20px; }
+.ex-empty { text-align:center; padding:34px 16px; color:#94a3b8; border:1px dashed #cbd5e1; border-radius:12px; font-size:14px; }
+
+/* 模型配置 */
+.mc-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:14px; }
+.mc-field { display:flex; flex-direction:column; }
+.mc-field .mc-label { font-size:12px; color:#475569; margin-bottom:4px; font-weight:500; }
+.mc-field select,.mc-field input { border:1px solid #cbd5e1; border-radius:8px; padding:8px 10px; font-size:14px; background:#fff; color:#1e293b; }
+.mc-field .mc-hint { font-size:11px; color:#94a3b8; margin-top:3px; }
+.mc-save-bar { display:flex; justify-content:flex-end; gap:10px; align-items:center; margin-top:16px; }
+.mc-save-msg { font-size:13px; }
+.mc-save-msg.ok { color:#10b981; }
+.mc-save-msg.err { color:#ef4444; }
+.mc-empty { text-align:center; padding:34px 16px; color:#94a3b8; border:1px dashed #cbd5e1; border-radius:12px; }
+.mc-note { font-size:12px; color:#94a3b8; background:#f8fafc; border:1px dashed #e2e8f0; border-radius:8px; padding:10px 12px; margin-top:14px; line-height:1.7; }
+
+/* —— 顶部双模式大 tab（智能 / 专家）：client.css 未收录，页面内补齐，风格对齐橙色渐变 —— */
+.sc-mode-tabs { display:flex; gap:8px; }
+.sc-mode-tab {
+  display:inline-flex; align-items:center; gap:6px; text-decoration:none;
+  padding:8px 18px; font-size:14px; font-weight:600; color:#64748b;
+  background:#f1f5f9; border:1px solid #e2e8f0; border-radius:10px;
+  transition:all .15s; user-select:none;
+}
+.sc-mode-tab:hover { color:#1f2937; background:#eef2f7; text-decoration:none; }
+.sc-mode-tab.active {
+  color:#fff; background:linear-gradient(135deg,#ff8a4d 0%,#ff4d2e 100%);
+  border-color:transparent; box-shadow:0 3px 10px rgba(255,77,46,.22);
+}
+
+/* —— 多设备 Tab：client.css 未收录，页面内补齐（对应 .role-device-tab 视觉）—— */
+.device-tabs { display:flex; gap:8px; flex-wrap:wrap; }
+.device-tab {
+  display:inline-block; text-decoration:none; padding:8px 16px;
+  border:1.5px solid #e5e7eb; background:#fff; border-radius:20px;
+  cursor:pointer; font-size:13px; font-weight:600; color:#6b7280;
+  font-family:inherit; transition:all .15s;
+}
+.device-tab small { font-weight:400; color:#9ca3af; }
+.device-tab:hover { border-color:#ff6b35; color:#ff6b35; text-decoration:none; }
+.device-tab.active { background:linear-gradient(135deg,#ff8a4d 0%,#ff4d2e 100%); border-color:transparent; color:#fff; box-shadow:0 3px 10px rgba(255,107,53,.25); }
+.device-tab.active small { color:rgba(255,255,255,.9); }
+
+/* —— 音色当前项外壳（client.css 仅收录 .sc-voice-cur-name，补齐外层 .sc-voice-cur）—— */
+.sc-voice-cur { display:flex; align-items:center; flex:1; min-width:0; }
+
+/* —— 轻提示 toast（仅本页 saveExpert/话术 CRUD 用，client.css 未收录）—— */
+.ex-toast {
+  position:fixed; top:18px; left:50%; transform:translateX(-50%) translateY(-12px);
+  z-index:9999; padding:10px 20px; border-radius:10px; font-size:14px; font-weight:600;
+  color:#fff; opacity:0; pointer-events:none; transition:all .25s; box-shadow:0 6px 20px rgba(0,0,0,.16);
+}
+.ex-toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+.ex-toast-ok { background:linear-gradient(135deg,#34d399,#10b981); }
+.ex-toast-err { background:linear-gradient(135deg,#f87171,#ef4444); }
+</style>
+
+<div class="sc-page">
+    <!-- 顶部：标题 + 智能/专家模式大 tab 切换（参考 maihuoji.cn 双模式） -->
+    <div class="sc-header">
+        <h1>▤ 直播话术配置</h1>
+        <div class="sc-mode-tabs">
+            <a class="sc-mode-tab" href="/client/speech-config{% if active_dev %}?device_id={{ active_dev.id }}{% endif %}">
+                🤖 智能模式
+            </a>
+            <a class="sc-mode-tab active" href="/client/speech-config/expert{% if active_dev %}?device_id={{ active_dev.id }}{% endif %}">
+                🎓 专家模式
+            </a>
+        </div>
+    </div>
+
+    {% if devices|length > 1 %}
+    <div class="device-tabs" style="margin-bottom:12px">
+        {% for d in devices %}
+        <a class="device-tab {% if d.id == active_dev.id %}active{% endif %}" href="/client/speech-config/expert?device_id={{ d.id }}">
+            📟 {{ d.device_id }}{% if d.hardware_model %} <small>· {{ d.hardware_model }}</small>{% endif %}
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="ex-tipbar">
+        💡 在「智能模式」一键生成的基础上逐项微调。按子模块编辑，改完记得点各模块的「保存」按钮。
+    </div>
+
+    <!-- 专家模式子 tab 导航 -->
+    <div class="ex-tabs" id="exTabs">
+        <div class="ex-tab active" data-tab="agent">🧩 智能体配置</div>
+        <div class="ex-tab" data-tab="scripts">📚 话术配置</div>
+        <div class="ex-tab" data-tab="models">🧠 模型配置</div>
+    </div>
+
+    <!-- ════════ 面板 1：智能体配置 ════════ -->
+    <div class="ex-panel active" id="ex-panel-agent">
+        <div class="ex-card">
+            <div class="ex-card-head">
+                <h3>🧩 智能体信息</h3>
+                <button class="btn btn-mini btn-primary" onclick="saveExpertBase()">💾 保存智能体</button>
+            </div>
+            <div class="ex-grid2">
+                <div class="sc-field">
+                    <label class="title">角色名称<span class="counter"><span id="exCntRole">0</span> / 20</span></label>
+                    <input type="text" id="exRoleName" maxlength="20" placeholder="如：新疆水果哥">
+                </div>
+                <div class="sc-field">
+                    <label class="title">人设语气</label>
+                    <select id="exTone" class="ex-select">
+                        {% for key, t in tone_prompts.items() %}
+                        <option value="{{ key }}">{{ t.icon }} {{ t.name }} · {{ t.desc }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="sc-field">
+                    <label class="title">销售模式</label>
+                    <select id="exSalesMode" class="ex-select">
+                        {% for key, m in sales_modes.items() %}
+                        <option value="{{ key }}">{{ m.icon }} {{ m.name }} · {{ m.desc }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="sc-field">
+                    <label class="title">售后政策</label>
+                    <select id="exAfterSales" class="ex-select" onchange="exToggleCustomAS()">
+                        {% for key, label, _desc in after_sales_options %}
+                        <option value="{{ key }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="sc-field" id="exCustomASWrap" style="display:none">
+                <label class="title">自定义售后政策</label>
+                <input type="text" id="exCustomAS" maxlength="256" placeholder="如：7 天无理由 + 1 年质保 + 顺丰包邮">
+            </div>
+            <div class="sc-field">
+                <label class="title">卖点/款式/优势<span class="counter"><span id="exCntSP">0</span> / 500</span></label>
+                <textarea id="exSellingPoints" maxlength="500" rows="3"
+                          placeholder="用自然语言描述，保存后可回「智能模式」重新生成话术"></textarea>
+            </div>
+        </div>
+
+        <div class="ex-card">
+            <div class="ex-card-head">
+                <h3>🧠 人设提示词</h3>
+                <button class="btn btn-mini btn-primary" onclick="saveExpertPersona()">💾 保存提示词</button>
+            </div>
+            <textarea id="exPersona" rows="6" maxlength="4000"
+                      placeholder="AI 生成的人设提示词，可手动微调。保存后立即对设备对话生效。">{{ cfg.persona_prompt if cfg else '' }}</textarea>
+            <div class="ex-hint">这段提示词决定 AI 主播的身份、语气和互动方式，改完点「保存提示词」即刻生效。</div>
+        </div>
+
+        <div class="ex-card">
+            <div class="ex-card-head">
+                <h3>🎙️ 智能体音色</h3>
+                <button class="btn btn-mini btn-primary" onclick="saveExpertBase()">💾 随智能体一并保存</button>
+            </div>
+            <div class="sc-field">
+                <label class="title">选择 AI 主播说话音色</label>
+                <div class="sc-voice-pick-bar" onclick="openVoiceModal()">
+                    <div class="sc-voice-cur">
+                        <span class="sc-voice-cur-name" id="exVoiceName">{{ cur_voice_name }}</span>
+                    </div>
+                    <button type="button" class="btn btn-primary sc-voice-pick-btn">选择音色</button>
+                </div>
+                <input type="hidden" id="exVoiceId" value="{{ cfg.voice_id if cfg else '' }}">
+                <div class="ex-hint">点「选择音色」从目录里挑一个主播声音；改完点「随智能体一并保存」。</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════ 面板 2：话术配置 ════════ -->
+    <div class="ex-panel" id="ex-panel-scripts">
+        <div class="ex-card">
+            <div class="ex-card-head">
+                <h3>📚 话术库</h3>
+                <button class="btn btn-mini btn-primary" onclick="exAddScript()">＋ 新增话术</button>
+            </div>
+            <div class="ex-hint" style="margin-bottom:10px">直播时启用的商品话术会注入当前设备的弹幕 AI 作为卖货参考。开关控制某条是否在直播中使用。</div>
+            <div id="exScriptsList">
+                <div class="muted" style="text-align:center;padding:24px">加载中…</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════ 面板 3：模型配置 ════════ -->
+    <div class="ex-panel" id="ex-panel-models">
+        <div class="ex-card">
+            <div class="ex-card-head">
+                <h3>🧠 对话大模型</h3>
+                <span class="ex-sub" style="font-size:12px;color:#94a3b8">为当前设备选择 AI 卖货回答用的大模型（LLM）</span>
+            </div>
+            {% if active_dev %}
+            <div class="mc-grid">
+                <div class="mc-field">
+                    <label class="mc-label">服务商</label>
+                    <select id="mcLlmPid">
+                        <option value="__auto__" {% if not dev_cur.llm_provider_id %}selected{% endif %}>🔄 自动（按管理员 priority）</option>
+                        {% for p in llm_providers %}
+                        <option value="{{ p.id }}" {% if dev_cur.llm_provider_id == p.id %}selected{% endif %}>
+                            {{ p.name }}{% if p.provider_kind != 'openai' %}（{{ p.provider_kind }}）{% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <div class="mc-hint">共 {{ llm_providers|length }} 个已启用服务商</div>
+                </div>
+                <div class="mc-field">
+                    <label class="mc-label">模型名</label>
+                    <input type="text" id="mcLlmModel" value="{{ dev_cur.llm_model }}" placeholder="留空=用服务商默认模型">
+                    <div class="mc-hint">如 deepseek-v4-pro，可手填该服务商下模型</div>
+                </div>
+                <div class="mc-field">
+                    <label class="mc-label">当前生效</label>
+                    <input type="text" disabled value="
+                    {%- if dev_cur.llm_provider_id -%}
+                        {%- for p in llm_providers -%}
+                            {%- if p.id == dev_cur.llm_provider_id -%}{{ p.name }} / {{ dev_cur.llm_model or '默认' }}{%- endif -%}
+                        {%- endfor -%}
+                    {%- else -%}自动（按管理员 priority 选路）{%- endif -%}">
+                    <div class="mc-hint">保存后立即对该设备对话生效</div>
+                </div>
+            </div>
+            <div class="mc-save-bar">
+                <span class="mc-save-msg" id="mcSaveMsg"></span>
+                <button class="btn btn-primary" onclick="saveExpertModel()">💾 保存模型配置</button>
+            </div>
+            {% else %}
+            <div class="mc-empty">📭 还没有可配置的设备。</div>
+            {% endif %}
+        </div>
+
+        <div class="mc-note">
+            🔧 <b>完整链路模型</b>（语音识别 STT / 语音合成 TTS / 多设备批量）在
+            <a href="/client/models" style="color:#1989fa;font-weight:600">🧠 模型配置</a>
+            页统一管理。这里只针对<b>当前这台设备</b>的对话大模型做快捷设置。
+            如需给本设备指定 TTS 服务商/音色，请在上方「智能体音色」或「直播话术配置」中选择。
+        </div>
+    </div>
+</div>
+
+<!-- 音色原始数据（JSON，供 JS 渲染用） -->
+<script id="voiceDataScript" type="application/json">
+{
+    "clones": {{ voice_clones|tojson }},
+    "voices": {{ voice_options|tojson }},
+    "current_id": {{ (cfg.voice_id if cfg and cfg.voice_id else '')|tojson }}
+}
+</script>
+
+<!-- ========== 音色选择弹窗（参考站 1:1：三栏 + 搜索 + 头像卡片 + 底部双按钮，沿用 client.css） ========== -->
+<div class="vm-mask" id="voiceModal">
+    <div class="vm-modal">
+        <div class="vm-head">
+            <h3>选择音色</h3>
+            <button class="vm-close" type="button" onclick="cancelVoice()">×</button>
+        </div>
+        <div class="vm-search">
+            <span class="vm-search-icon">🔍</span>
+            <input type="text" id="voiceSearchInput" placeholder="搜索音色名称" oninput="onVoiceSearch()">
+        </div>
+        <div class="vm-body">
+            <div class="vm-sidebar" id="voiceCatSidebar">
+                <div class="vm-cat" data-cat="my" onclick="switchVoiceCat(this)">
+                    <span class="vm-cat-label">我的复刻</span>
+                    <span class="vm-cat-num" id="cntMyClone">0</span>
+                </div>
+                <div class="vm-cat" data-cat="all" onclick="switchVoiceCat(this)">
+                    <span class="vm-cat-label">全部音色</span>
+                    <span class="vm-cat-num" id="cntAll">0</span>
+                </div>
+                <div class="vm-cat" data-cat="带货" onclick="switchVoiceCat(this)">
+                    <span class="vm-cat-label">直播带货</span>
+                    <span class="vm-cat-num" id="cntSale">0</span>
+                </div>
+                <div class="vm-cat" data-cat="陪伴" onclick="switchVoiceCat(this)">
+                    <span class="vm-cat-label">社交陪伴</span>
+                    <span class="vm-cat-num" id="cntCompanion">0</span>
+                </div>
+                <div class="vm-cat" data-cat="zh" onclick="switchVoiceCat(this)">
+                    <span class="vm-cat-label">中文</span>
+                    <span class="vm-cat-num" id="cntZh">0</span>
+                </div>
+            </div>
+            <div class="vm-grid-wrap">
+                <div class="vm-grid" id="voiceGrid"></div>
+                <div class="vm-empty" id="voiceGridEmpty" style="display:none">
+                    <div class="vm-empty-icon">🔍</div>
+                    <div>暂无符合条件的音色</div>
+                </div>
+            </div>
+            <div class="vm-detail">
+                <div class="vm-detail-empty" id="voiceDetailEmpty">
+                    <div class="vm-detail-mic">🎤</div>
+                    <div class="vm-detail-tip">选择音色后<br>在此查看详情</div>
+                </div>
+                <div class="vm-detail-info" id="voiceDetailInfo" style="display:none">
+                    <div class="vm-detail-avatar" id="detailAvatar"></div>
+                    <div class="vm-detail-name" id="detailName"></div>
+                    <div class="vm-detail-sub" id="detailSub"></div>
+                    <button type="button" class="vm-detail-preview" id="detailPreviewBtn"
+                            onclick="vmPreviewDetail()">▶ 试听</button>
+                    <div class="vm-detail-preview-note" id="detailPreviewNote"></div>
+                    <div class="vm-detail-divider"></div>
+                    <div class="vm-detail-row"><span class="lbl">类型</span><span class="val" id="detailType">-</span></div>
+                    <div class="vm-detail-row"><span class="lbl">性别</span><span class="val" id="detailGender">-</span></div>
+                    <div class="vm-detail-row"><span class="lbl">语言</span><span class="val" id="detailLang">-</span></div>
+                    <div class="vm-detail-row"><span class="lbl">标签</span><span class="val" id="detailTags">-</span></div>
+                </div>
+            </div>
+        </div>
+        <div class="vm-foot">
+            <button class="btn btn-cancel" type="button" onclick="cancelVoice()">取消</button>
+            <button class="btn btn-primary" type="button" onclick="confirmVoice()">确定</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ===== 专家模式：智能体配置 / 话术配置 / 模型配置 三子 tab =====
+var CUR_DEV = {{ active_dev.id if active_dev else 0 }};
+
+// —— 子 tab 切换（支持 ?tab=agent|scripts|models 直达）——
+(function () {
+    var tabs = document.querySelectorAll('.ex-tab');
+    var panels = document.querySelectorAll('.ex-panel');
+    function show(name) {
+        tabs.forEach(function (t) { t.classList.toggle('active', t.dataset.tab === name); });
+        panels.forEach(function (p) { p.classList.toggle('active', p.id === 'ex-panel-' + name); });
+    }
+    tabs.forEach(function (t) {
+        t.addEventListener('click', function () {
+            show(t.dataset.tab);
+            try { history.replaceState(null, '', '?tab=' + t.dataset.tab); } catch (e) {}
+        });
+    });
+    var init = new URLSearchParams(location.search).get('tab');
+    if (init && document.getElementById('ex-panel-' + init)) show(init);
+})();
+
+// —— 智能体配置：加载 ——
+function exLoadConfig() {
+    if (!CUR_DEV) return;
+    fetch('/client/speech-config/status/' + CUR_DEV)
+        .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+        .then(function (d) {
+            // /status 返回扁平字段（role_name / tone / voice_id / persona_prompt / scripts…）
+            var role = d.role_name || '';
+            document.getElementById('exRoleName').value = role;
+            updateCounter('exCntRole', role.length);
+            document.getElementById('exTone').value = d.tone || 'passionate';
+            document.getElementById('exSalesMode').value = d.sales_mode || 'retail';
+            var after = d.after_sales || 'seven_return_freight';
+            document.getElementById('exAfterSales').value = after;
+            if (after === 'custom') {
+                document.getElementById('exCustomASWrap').style.display = '';
+                document.getElementById('exCustomAS').value = d.custom_after_sales || '';
+            }
+            var sp = d.selling_points || '';
+            document.getElementById('exSellingPoints').value = sp;
+            updateCounter('exCntSP', sp.length);
+            document.getElementById('exVoiceId').value = d.voice_id || '';
+            document.getElementById('exPersona').value = d.persona_prompt || '';
+            renderScripts(d.scripts || []);
+        })
+        .catch(function () {
+            var box = document.getElementById('exScriptsList');
+            if (box) box.innerHTML = '<div class="ex-empty">加载失败，请刷新重试</div>';
+        });
+}
+
+function updateCounter(id, len) {
+    var el = document.getElementById(id);
+    if (el) el.textContent = len;
+}
+
+// —— 话术库：渲染 ——
+function renderScripts(items) {
+    var box = document.getElementById('exScriptsList');
+    if (!box) return;
+    if (!items.length) {
+        box.innerHTML = '<div class="ex-empty">📭 还没有话术。点右上「＋ 新增话术」添加第一条卖货话术。</div>';
+        return;
+    }
+    var html = '<table class="ex-tbl"><thead><tr>'
+        + '<th style="width:120px">标题</th>'
+        + '<th>话术内容</th>'
+        + '<th style="width:60px">启用</th>'
+        + '<th style="width:150px;text-align:right">操作</th>'
+        + '</tr></thead><tbody>';
+    items.forEach(function (s) {
+        html += '<tr data-id="' + s.id + '">'
+            + '<td class="ex-title">' + escapeHtml(s.title || '通用') + '</td>'
+            + '<td class="ex-content">' + escapeHtml(s.content) + '</td>'
+            + '<td><button class="ex-toggle ' + (s.enabled ? 'on' : '') + '" title="点击启停"'
+            + '  onclick="exToggleScript(' + s.id + ', this)"></button></td>'
+            + '<td style="text-align:right;white-space:nowrap">'
+            + '<button class="btn-mini" onclick="exEditScript(' + s.id + ')">编辑</button> '
+            + '<button class="btn-mini btn-danger" onclick="exDelScript(' + s.id + ')">删除</button>'
+            + '</td></tr>';
+    });
+    html += '</tbody></table>';
+    box.innerHTML = html;
+}
+
+function escapeHtml(s) {
+    if (!s) return '';
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+}
+
+// —— 智能体字段字数统计 ——
+function exUpdateCounters() {
+    updateCounter('exCntRole', document.getElementById('exRoleName').value.length);
+    updateCounter('exCntSP', document.getElementById('exSellingPoints').value.length);
+}
+document.getElementById('exRoleName').addEventListener('input', exUpdateCounters);
+document.getElementById('exSellingPoints').addEventListener('input', exUpdateCounters);
+
+function exToggleCustomAS() {
+    var v = document.getElementById('exAfterSales').value;
+    document.getElementById('exCustomASWrap').style.display = v === 'custom' ? '' : 'none';
+}
+
+// —— 保存智能体基础信息（含音色）——
+function saveExpertBase() {
+    var data = {
+        device_id: CUR_DEV,
+        role_name: document.getElementById('exRoleName').value.trim(),
+        tone: document.getElementById('exTone').value,
+        sales_mode: document.getElementById('exSalesMode').value,
+        after_sales: document.getElementById('exAfterSales').value,
+        custom_after_sales: document.getElementById('exCustomAS').value.trim(),
+        selling_points: document.getElementById('exSellingPoints').value.trim(),
+        voice_id: document.getElementById('exVoiceId').value,
+    };
+    fetch('/client/speech-config/expert/save', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
+    })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { j.ok ? toast('智能体信息已保存', 'ok') : toast(j.msg || '保存失败', 'err'); })
+        .catch(function () { toast('网络错误', 'err'); });
+}
+
+// —— 保存人设提示词 ——
+function saveExpertPersona() {
+    var data = {
+        device_id: CUR_DEV,
+        persona_prompt: document.getElementById('exPersona').value,
+    };
+    fetch('/client/speech-config/expert/save', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
+    })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { j.ok ? toast('人设提示词已保存', 'ok') : toast(j.msg || '保存失败', 'err'); })
+        .catch(function () { toast('网络错误', 'err'); });
+}
+
+// —— 新增话术（modal 输入标题 + 内容）——
+function exAddScript() {
+    var title = prompt('话术标题（如：开场白 / 促销逼单 / 催付）：', '通用话术');
+    if (title === null) return;
+    title = (title || '').trim();
+    var content = prompt('话术内容：');
+    if (!content || !content.trim()) { toast('内容不能为空', 'err'); return; }
+    fetch('/client/speech-config/expert/script/new', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ device_id: CUR_DEV, title: title || '通用话术', content: content.trim() })
+    })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            if (j.ok) { toast('话术已添加', 'ok'); exLoadConfig(); }
+            else { toast(j.msg || '添加失败', 'err'); }
+        })
+        .catch(function () { toast('网络错误', 'err'); });
+}
+
+// —— 编辑话术 ——
+function exEditScript(id) {
+    var row = document.querySelector('.ex-tbl tr[data-id="' + id + '"]');
+    if (!row) return;
+    var tcell = row.querySelector('.ex-title');
+    var ccell = row.querySelector('.ex-content');
+    var newTitle = prompt('话术标题：', tcell.textContent || '');
+    if (newTitle === null) return;
+    var newContent = prompt('话术内容：', ccell.textContent || '');
+    if (!newContent || !newContent.trim()) { toast('内容不能为空', 'err'); return; }
+    fetch('/client/speech-config/expert/script/' + id, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ title: (newTitle || '').trim(), content: newContent.trim() })
+    })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (j.ok) { toast('已更新', 'ok'); exLoadConfig(); } else { toast(j.msg || '更新失败', 'err'); } })
+        .catch(function () { toast('网络错误', 'err'); });
+}
+
+// —— 删除话术 ——
+function exDelScript(id) {
+    if (!confirm('确定删除这条话术？')) return;
+    fetch('/client/speech-config/expert/script/' + id + '/delete', { method: 'POST' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (j.ok) { toast('已删除', 'ok'); exLoadConfig(); } else { toast(j.msg || '删除失败', 'err'); } })
+        .catch(function () { toast('网络错误', 'err'); });
+}
+
+// —— 启停话术 ——
+function exToggleScript(id, btn) {
+    var target = !btn.classList.contains('on');
+    fetch('/client/speech-config/expert/script/' + id, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ enabled: target })
+    })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            if (j.ok) { btn.classList.toggle('on', target); toast(target ? '已启用' : '已停用', 'ok'); }
+            else { toast(j.msg || '操作失败', 'err'); }
+        })
+        .catch(function () { toast('网络错误', 'err'); });
+}
+
+// —— 模型配置：保存 ——
+function saveExpertModel() {
+    var data = {
+        device_id: CUR_DEV,
+        llm_provider_id: document.getElementById('mcLlmPid').value,
+        llm_model: document.getElementById('mcLlmModel').value,
+    };
+    var msg = document.getElementById('mcSaveMsg');
+    fetch('/client/speech-config/expert/model', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
+    })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            if (j.ok) {
+                msg.textContent = '✅ 模型配置已保存，已对该设备对话生效';
+                msg.className = 'mc-save-msg ok';
+            } else {
+                msg.textContent = '❌ ' + (j.msg || j.error || '保存失败');
+                msg.className = 'mc-save-msg err';
+            }
+        })
+        .catch(function () { msg.textContent = '❌ 网络错误'; msg.className = 'mc-save-msg err'; });
+}
+
+function toast(msg, type) {
+    var t = document.createElement('div');
+    t.className = 'ex-toast ex-toast-' + (type || 'ok');
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(function () { t.classList.add('show'); }, 10);
+    setTimeout(function () { t.classList.remove('show'); setTimeout(function () { t.remove(); }, 300); }, 1800);
+}
+
+// ===== 音色选择（三栏 + 搜索 + 头像卡片 + 底部双按钮，沿用 client.css + 参考站 1:1） =====
+var VOICE_DATA = (function () {
+    try { return JSON.parse(document.getElementById('voiceDataScript').textContent || '{}'); }
+    catch (e) { return { clones: [], voices: [], current_id: '' }; }
+})();
+
+var ALL_VOICES = (function () {
+    var list = [];
+    (VOICE_DATA.clones || []).forEach(function (c) {
+        list.push({
+            id: 'clone:' + c.id, name: c.label, gender: '',
+            scene: '我的复刻', tags: ['声音复刻'], lang: 'zh', tier: 'free',
+            subtitle: '我的声音', type: 'clone', avatar_kind: 'mic',
+            desc: 'AI 克隆的专属声音'
+        });
+    });
+    (VOICE_DATA.voices || []).forEach(function (v) {
+        list.push({
+            id: v.id, name: v.name, gender: v.gender || '',
+            scene: v.scene || '直播带货', tags: v.tags || [], lang: v.lang || 'zh',
+            tier: v.tier || 'paid',
+            subtitle: v.subtitle || ((v.gender || '') + '声 ' + (v.scene || '直播带货')),
+            type: 'sys', avatar_kind: (v.gender === '女') ? 'female' : 'male',
+            desc: v.desc || ''
+        });
+    });
+    return list;
+})();
+
+var VM_STATE = { cur_cat: 'all', keyword: '', picked_id: '', origin_id: '' };
+
+function openVoiceModal() {
+    VM_STATE.picked_id = VOICE_DATA.current_id || '';
+    VM_STATE.origin_id = VM_STATE.picked_id;
+    VM_STATE.cur_cat = 'all';
+    VM_STATE.keyword = '';
+    var si = document.getElementById('voiceSearchInput');
+    if (si) si.value = '';
+    var cats = document.querySelectorAll('#voiceCatSidebar .vm-cat');
+    cats.forEach(function (c) { c.classList.toggle('active', c.dataset.cat === 'all'); });
+    var m = document.getElementById('voiceModal');
+    if (m) m.classList.add('show');
+    renderVoiceGrid();
+}
+
+function cancelVoice() {
+    vmStopPreview();
+    var m = document.getElementById('voiceModal');
+    if (m) m.classList.remove('show');
+}
+
+function confirmVoice() {
+    vmStopPreview();
+    var id = VM_STATE.picked_id || '';
+    document.getElementById('exVoiceId').value = id;
+    var nmEl = document.getElementById('exVoiceName');
+    if (id.indexOf('clone:') === 0) {
+        var c = (VOICE_DATA.clones || []).find(function (x) { return 'clone:' + x.id === id; });
+        if (nmEl) nmEl.textContent = c ? ('🎤 ' + c.label) : '声音复刻';
+    } else if (id) {
+        var v = ALL_VOICES.find(function (x) { return x.id === id; });
+        if (nmEl) nmEl.textContent = v ? v.name : id;
+    } else {
+        if (nmEl) nmEl.textContent = '未选择音色（用当前 TTS 默认）';
+    }
+    var m = document.getElementById('voiceModal');
+    if (m) m.classList.remove('show');
+}
+
+function switchVoiceCat(catEl) {
+    VM_STATE.cur_cat = catEl.dataset.cat || 'all';
+    document.querySelectorAll('#voiceCatSidebar .vm-cat').forEach(function (c) {
+        c.classList.toggle('active', c === catEl);
+    });
+    renderVoiceGrid();
+}
+
+function onVoiceSearch() {
+    VM_STATE.keyword = (document.getElementById('voiceSearchInput').value || '').trim().toLowerCase();
+    renderVoiceGrid();
+}
+
+function filterByCat(list, cat) {
+    if (cat === 'my') return list.filter(function (v) { return v.type === 'clone'; });
+    if (cat === 'all') return list;
+    if (cat === '带货') return list.filter(function (v) { return v.scene === '直播带货'; });
+    if (cat === '陪伴') return list.filter(function (v) { return v.scene === '社交陪伴'; });
+    if (cat === 'zh') return list.filter(function (v) { return v.lang === 'zh'; });
+    return list;
+}
+
+function filterByKeyword(list, kw) {
+    if (!kw) return list;
+    return list.filter(function (v) {
+        return (v.name || '').toLowerCase().indexOf(kw) >= 0
+            || (v.subtitle || '').toLowerCase().indexOf(kw) >= 0
+            || (v.tags || []).some(function (t) { return (t || '').toLowerCase().indexOf(kw) >= 0; });
+    });
+}
+
+function avatarSvg(kind) {
+    if (kind === 'female') {
+        return '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">'
+            + '<circle cx="24" cy="24" r="24" fill="#fce7f3"/>'
+            + '<path d="M14 18 Q24 4 34 18 L34 36 Q24 44 14 36 Z" fill="#7e22ce"/>'
+            + '<circle cx="24" cy="22" r="8" fill="#fde68a"/>'
+            + '<circle cx="21" cy="22" r="1.2" fill="#1f2937"/>'
+            + '<circle cx="27" cy="22" r="1.2" fill="#1f2937"/>'
+            + '<path d="M21 26 Q24 28 27 26" stroke="#9f1239" stroke-width="1.2" fill="none" stroke-linecap="round"/>'
+            + '</svg>';
+    }
+    if (kind === 'male') {
+        return '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">'
+            + '<circle cx="24" cy="24" r="24" fill="#dbeafe"/>'
+            + '<path d="M14 18 Q14 8 24 8 Q34 8 34 18 L34 22 Q24 16 14 22 Z" fill="#1f2937"/>'
+            + '<circle cx="24" cy="24" r="9" fill="#fde68a"/>'
+            + '<circle cx="21" cy="23" r="1.2" fill="#1f2937"/>'
+            + '<circle cx="27" cy="23" r="1.2" fill="#1f2937"/>'
+            + '<path d="M21 27 Q24 29 27 27" stroke="#7c2d12" stroke-width="1.2" fill="none" stroke-linecap="round"/>'
+            + '</svg>';
+    }
+    return '<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">'
+        + '<circle cx="24" cy="24" r="24" fill="#ede9fe"/>'
+        + '<rect x="20" y="10" width="8" height="18" rx="4" fill="#7c3aed"/>'
+        + '<path d="M14 24 Q14 34 24 34 Q34 34 34 24" stroke="#7c3aed" stroke-width="2" fill="none" stroke-linecap="round"/>'
+        + '<line x1="24" y1="34" x2="24" y2="40" stroke="#7c3aed" stroke-width="2" stroke-linecap="round"/>'
+        + '</svg>';
+}
+
+function renderVoiceGrid() {
+    var cntMy = ALL_VOICES.filter(function (v) { return v.type === 'clone'; }).length;
+    var cntAll = ALL_VOICES.length;
+    var cntSale = ALL_VOICES.filter(function (v) { return v.type === 'sys' && v.scene === '直播带货'; }).length;
+    var cntCompanion = ALL_VOICES.filter(function (v) { return v.type === 'sys' && v.scene === '社交陪伴'; }).length;
+    var cntZh = ALL_VOICES.filter(function (v) { return v.lang === 'zh'; }).length;
+    var ids = ['cntMyClone', 'cntAll', 'cntSale', 'cntCompanion', 'cntZh'];
+    var vals = [cntMy, cntAll, cntSale, cntCompanion, cntZh];
+    ids.forEach(function (id, i) { var e = document.getElementById(id); if (e) e.textContent = vals[i]; });
+
+    var list = filterByKeyword(filterByCat(ALL_VOICES, VM_STATE.cur_cat), VM_STATE.keyword);
+    var grid = document.getElementById('voiceGrid');
+    var empty = document.getElementById('voiceGridEmpty');
+    grid.innerHTML = '';
+    if (!list.length) {
+        grid.style.display = 'none';
+        empty.style.display = 'flex';
+        return;
+    }
+    grid.style.display = 'grid';
+    empty.style.display = 'none';
+    list.forEach(function (v) {
+        var card = document.createElement('div');
+        card.className = 'vm-card' + (v.id === VM_STATE.picked_id ? ' selected' : '');
+        card.dataset.id = v.id;
+        card.onclick = function () { pickVoiceCard(card); };
+        var badge = v.tier === 'free'
+            ? '<span class="vm-card-badge free">FREE</span>'
+            : (v.tier === 'paid' ? '<span class="vm-card-badge paid">付费</span>' : '');
+        if (v.type === 'clone') badge += '<span class="vm-card-badge clone">复刻</span>';
+        card.innerHTML =
+            '<div class="vm-card-avatar">' + avatarSvg(v.avatar_kind) + '</div>'
+            + '<div class="vm-card-info">'
+            +   '<div class="vm-card-name">' + escHtml(v.name) + '</div>'
+            +   '<div class="vm-card-sub">' + escHtml(v.subtitle) + '</div>'
+            + '</div>'
+            + badge;
+        grid.appendChild(card);
+    });
+}
+
+function pickVoiceCard(card) {
+    VM_STATE.picked_id = card.dataset.id || '';
+    document.querySelectorAll('#voiceGrid .vm-card').forEach(function (c) {
+        c.classList.toggle('selected', c === card);
+    });
+    updateVoiceDetail(card.dataset.id);
+}
+
+function updateVoiceDetail(id) {
+    var v = ALL_VOICES.find(function (x) { return x.id === id; });
+    var empty = document.getElementById('voiceDetailEmpty');
+    var info = document.getElementById('voiceDetailInfo');
+    vmStopPreview();
+    if (!v) {
+        empty.style.display = 'flex';
+        info.style.display = 'none';
+        return;
+    }
+    empty.style.display = 'none';
+    info.style.display = 'block';
+    document.getElementById('detailAvatar').innerHTML = avatarSvg(v.avatar_kind);
+    document.getElementById('detailName').textContent = v.name;
+    document.getElementById('detailSub').textContent = v.subtitle;
+    document.getElementById('detailType').textContent = v.type === 'clone' ? '声音复刻' : '系统音色';
+    document.getElementById('detailGender').textContent = v.gender || '-';
+    document.getElementById('detailLang').textContent = v.lang === 'zh' ? '中文' : (v.lang === 'en' ? 'English' : v.lang);
+    document.getElementById('detailTags').textContent = (v.tags || []).join(' / ') || '-';
+    var btn = document.getElementById('detailPreviewBtn');
+    var note = document.getElementById('detailPreviewNote');
+    if (note) note.textContent = '';
+    if (btn) {
+        if (v.type === 'clone') {
+            var demo = ALL_VOICES.find(function (x) { return x.type === 'sys' && x.lang === 'zh'; });
+            btn.dataset.voice = demo ? demo.id : '';
+            btn.dataset.clone = '1';
+            btn.disabled = !demo;
+            btn.title = '克隆音色暂用系统音色试听';
+        } else {
+            btn.dataset.voice = v.id;
+            btn.dataset.clone = '';
+            btn.disabled = false;
+            btn.title = '';
+        }
+    }
+}
+
+var __vmPreviewAudio = null;
+function vmStopPreview() {
+    if (__vmPreviewAudio) {
+        try { __vmPreviewAudio.pause(); } catch (e) {}
+        if (__vmPreviewAudio._vmUrl) { try { URL.revokeObjectURL(__vmPreviewAudio._vmUrl); } catch (e) {} }
+        __vmPreviewAudio = null;
+    }
+    var btn = document.getElementById('detailPreviewBtn');
+    if (btn) btn.textContent = '▶ 试听';
+    var note = document.getElementById('detailPreviewNote');
+    if (note && note.dataset.state === 'playing') note.textContent = '';
+}
+
+function vmPreviewDetail() {
+    var btn = document.getElementById('detailPreviewBtn');
+    if (!btn || btn.disabled) return;
+    var note = document.getElementById('detailPreviewNote');
+    if (__vmPreviewAudio) { vmStopPreview(); return; }
+    var isClone = btn.dataset.clone === '1';
+    var voice = btn.dataset.voice || '';
+    if (!voice) return;
+    var url = '/client/role-preview?voice=' + encodeURIComponent(voice);
+    btn.textContent = '⏳ 合成中…';
+    btn.disabled = true;
+    if (note) { note.textContent = isClone ? '克隆音色暂用系统音色演示' : '🔊 合成中…'; note.dataset.state = 'loading'; }
+    fetch(url, { credentials: 'same-origin' })
+        .then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.blob();
+        })
+        .then(function (blob) {
+            if (blob.size === 0) throw new Error('合成返回 0 字节');
+            var u = URL.createObjectURL(blob);
+            __vmPreviewAudio = new Audio(u);
+            __vmPreviewAudio._vmUrl = u;
+            btn.disabled = false;
+            btn.textContent = '⏸ 停止';
+            if (note) { note.textContent = isClone ? '🔊 试听中（系统音色演示）' : '🔊 试听中…'; note.dataset.state = 'playing'; }
+            __vmPreviewAudio.play().catch(function () {
+                vmStopPreview();
+                if (note) note.textContent = '❌ 浏览器拦截播放，请再点一次';
+            });
+            __vmPreviewAudio.onended = function () { vmStopPreview(); };
+        })
+        .catch(function (err) {
+            btn.disabled = false;
+            btn.textContent = '▶ 试听';
+            if (note) { note.textContent = '❌ 试听失败：' + err.message; note.dataset.state = ''; }
+        });
+}
+
+(function () {
+    var m = document.getElementById('voiceModal');
+    if (!m) return;
+    var obs = new MutationObserver(function () {
+        if (!m.classList.contains('show')) vmStopPreview();
+    });
+    obs.observe(m, { attributes: true, attributeFilter: ['class'] });
+})();
+
+function escHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+}
+
+function closeVoiceModal() { cancelVoice(); }
+
+/* 页面加载初始化 */
+(function () {
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', exLoadConfig);
+    } else {
+        exLoadConfig();
+    }
+})();
+</script>
+{% endblock %}

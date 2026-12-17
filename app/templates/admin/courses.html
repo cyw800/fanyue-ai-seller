@@ -1,0 +1,154 @@
+{% extends "admin/base.html" %}
+{% block title %}凡越知识库课程{% endblock %}
+{% block content %}
+<h1>凡越知识库课程</h1>
+<p class="muted">课程信息会同步给 AI 助手，用户语音询问"有什么课程""抖音运营课"等时自动调用 search_courses 工具。</p>
+
+<details style="margin-bottom: 20px;">
+    <summary class="btn" style="display: inline-block;">+ 新增课程</summary>
+    <form method="post" action="/cyw800/courses/new" style="background: #f8f9fa; padding: 16px; border-radius: 8px; margin-top: 12px;">
+        <div class="form-row">
+            <label>课程名称 *</label>
+            <input type="text" name="title" required>
+        </div>
+        <div class="form-row">
+            <label>分类</label>
+            <input type="text" name="category" placeholder="如：抖音运营 / AI 工具">
+        </div>
+        <div class="form-row">
+            <label>简介</label>
+            <textarea name="description" rows="3"></textarea>
+        </div>
+        <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div>
+                <label>售价 (元)</label>
+                <input type="number" step="0.01" name="price_yuan" value="0">
+            </div>
+            <div>
+                <label>原价 (元)</label>
+                <input type="number" step="0.01" name="original_price_yuan" value="">
+            </div>
+        </div>
+        <div class="form-row">
+            <label>封面 URL</label>
+            <input type="text" name="cover_url">
+        </div>
+        <div class="form-row">
+            <label>网盘链接</label>
+            <input type="text" name="pan_url" placeholder="百度网盘 / 夸克网盘 / 阿里云盘">
+        </div>
+        <div class="form-row">
+            <label>排序（数字越小越靠前）</label>
+            <input type="number" name="sort_order" value="0">
+        </div>
+        <button type="submit" class="btn btn-primary">保存</button>
+    </form>
+</details>
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>排序</th>
+            <th>ID</th>
+            <th>分类</th>
+            <th>课程名称</th>
+            <th>售价</th>
+            <th>网盘</th>
+            <th>启用</th>
+            <th>操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for c in courses %}
+        <tr>
+            <td>{{ c.sort_order }}</td>
+            <td>#{{ c.id }}</td>
+            <td><span class="muted">{{ c.category or '—' }}</span></td>
+            <td>
+                <strong>{{ c.title }}</strong>
+                {% if c.description %}<br><small class="muted">{{ c.description[:50] }}</small>{% endif %}
+            </td>
+            <td>
+                {% if c.original_price_cents %}
+                    <span class="muted" style="text-decoration: line-through;">¥{{ "%.0f"|format(c.original_price_cents / 100) }}</span>
+                {% endif %}
+                ¥{{ "%.0f"|format(c.price_cents / 100) }}
+            </td>
+            <td>
+                {% if c.pan_url %}
+                    <a href="{{ c.pan_url }}" target="_blank" style="font-size: 12px;">链接</a>
+                {% else %}
+                    <span class="muted">—</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if c.is_active %}
+                    <span class="tag tag-success">✓</span>
+                {% else %}
+                    <span class="tag tag-error">✗</span>
+                {% endif %}
+            </td>
+            <td>
+                <details>
+                    <summary class="btn btn-sm">编辑</summary>
+                    <form method="post" action="/cyw800/courses/{{ c.id }}" style="background: #fffbf0; padding: 12px; border-radius: 8px; margin-top: 8px;">
+                        <div class="form-row">
+                            <label>课程名称</label>
+                            <input type="text" name="title" value="{{ c.title }}" required>
+                        </div>
+                        <div class="form-row">
+                            <label>分类</label>
+                            <input type="text" name="category" value="{{ c.category or '' }}">
+                        </div>
+                        <div class="form-row">
+                            <label>简介</label>
+                            <textarea name="description" rows="2">{{ c.description or '' }}</textarea>
+                        </div>
+                        <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                            <div>
+                                <label>售价 (元)</label>
+                                <input type="number" step="0.01" name="price_yuan" value="{{ "%.2f"|format(c.price_cents / 100) }}">
+                            </div>
+                            <div>
+                                <label>原价 (元)</label>
+                                <input type="number" step="0.01" name="original_price_yuan" value="{{ "%.2f"|format(c.original_price_cents / 100) if c.original_price_cents else '' }}">
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <label>封面 URL</label>
+                            <input type="text" name="cover_url" value="{{ c.cover_url or '' }}">
+                        </div>
+                        <div class="form-row">
+                            <label>网盘链接</label>
+                            <input type="text" name="pan_url" value="{{ c.pan_url or '' }}">
+                        </div>
+                        <div class="form-row">
+                            <label>排序</label>
+                            <input type="number" name="sort_order" value="{{ c.sort_order }}">
+                        </div>
+                        <div class="form-row">
+                            <label><input type="checkbox" name="is_active" {% if c.is_active %}checked{% endif %}> 启用</label>
+                        </div>
+                        <button type="submit" class="btn btn-primary">保存</button>
+                    </form>
+                </details>
+                <form method="post" action="/cyw800/courses/{{ c.id }}/delete" style="display: inline;"
+                      onsubmit="return confirm('确定删除课程「{{ c.title }}」？')">
+                    <button type="submit" class="btn btn-sm btn-danger">删除</button>
+                </form>
+            </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="muted center">暂无课程，请新增</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<style>
+.tag-success { background: #d4edda; color: #155724; }
+.tag-error { background: #f8d7da; color: #721c24; }
+.form-row { margin-bottom: 12px; }
+.form-row label { display: block; margin-bottom: 4px; font-weight: 500; color: #495057; }
+.form-row input, .form-row textarea { width: 100%; padding: 8px; border: 1px solid #ced4da; border-radius: 4px; box-sizing: border-box; }
+</style>
+{% endblock %}

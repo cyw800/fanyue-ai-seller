@@ -1,0 +1,122 @@
+{% extends "admin/base.html" %}
+{% block title %}话术库{% endblock %}
+{% block page_title %}话术库{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>话术库</h1>
+        <div class="desc">一个商品可以挂 N 条话术；启用的话术会在直播时自动注入 AI 回答（共 {{ total_count }} 条）</div>
+    </div>
+</div>
+
+<details class="card">
+    <summary class="btn btn-primary" style="display:inline-block;">+ 新增话术</summary>
+    <form method="post" action="/cyw800/scripts/new" style="margin-top: 16px;">
+        <div class="form-grid">
+            <div class="form-row">
+                <label>商品名称 *
+                    <input type="text" name="product_name" required placeholder="如：凡越AI卖货机器人">
+                </label>
+            </div>
+            <div class="form-row">
+                <label>话术标题 *
+                    <input type="text" name="title" required placeholder="如：开场白 / 价格话术 / 售后话术">
+                </label>
+            </div>
+            <div class="form-row">
+                <label>排序（数字越小越靠前）
+                    <input type="number" name="sort_order" value="0">
+                </label>
+            </div>
+        </div>
+        <div class="form-row">
+            <label>话术内容 *
+                <textarea name="content" rows="4" required placeholder="AI 直播时引用的完整话术文字"></textarea>
+            </label>
+        </div>
+        <label style="display:flex; align-items:center; gap:8px;">
+            <input type="checkbox" name="enabled" checked style="width:auto; margin-top:0;">
+            立即启用（直播时注入 AI）
+        </label>
+        <button type="submit" class="btn btn-primary">保存话术</button>
+    </form>
+</details>
+
+{% for g in product_groups %}
+<div class="card">
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+        <h2 class="card-title" style="margin:0;">▤ {{ g.product }}
+            <span class="tag tag-recharge" style="margin-left:8px;">{{ g.rows|length }} 条 · 启用 {{ g.enabled_count }}</span>
+        </h2>
+        <div class="chip-row">
+            <form method="post" action="/cyw800/scripts/group-toggle" class="inline-form">
+                <input type="hidden" name="product_name" value="{{ g.product }}">
+                <input type="hidden" name="enabled" value="on">
+                <button type="submit" class="btn btn-sm">▶ 全部启用</button>
+            </form>
+            <form method="post" action="/cyw800/scripts/group-toggle" class="inline-form">
+                <input type="hidden" name="product_name" value="{{ g.product }}">
+                <input type="hidden" name="enabled" value="off">
+                <button type="submit" class="btn btn-sm">⏸ 全部停用</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="table-wrap" style="margin-bottom:0; box-shadow:none;">
+    <table class="table">
+        <thead>
+            <tr>
+                <th style="width:52px;">ID</th>
+                <th style="width:150px;">标题</th>
+                <th>话术内容</th>
+                <th style="width:80px;">状态</th>
+                <th style="width:190px;">操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for s in g.rows %}
+            <tr>
+                <td>#{{ s.id }}</td>
+                <td><strong>{{ s.title }}</strong></td>
+                <td class="muted" style="max-width:420px;">{{ s.content[:80] }}{% if s.content|length > 80 %}…{% endif %}</td>
+                <td>
+                    {% if s.enabled %}
+                        <span class="tag tag-active">已启用</span>
+                    {% else %}
+                        <span class="tag tag-frozen">已停用</span>
+                    {% endif %}
+                </td>
+                <td>
+                    <form method="post" action="/cyw800/scripts/{{ s.id }}/toggle" class="inline-form">
+                        <button type="submit" class="btn btn-sm">{{ '停用' if s.enabled else '启用' }}</button>
+                    </form>
+                    <details style="display:inline-block; position:relative;">
+                        <summary class="btn btn-sm" style="list-style:none;">编辑</summary>
+                        <form method="post" action="/cyw800/scripts/{{ s.id }}"
+                              style="position:absolute; z-index:20; background:#fff; padding:16px; border-radius:10px;
+                                     box-shadow:0 8px 32px rgba(15,23,42,0.18); width:420px; margin-top:6px; left:0;">
+                            <label>商品名称<input type="text" name="product_name" value="{{ s.product_name }}" required></label>
+                            <label>话术标题<input type="text" name="title" value="{{ s.title }}" required></label>
+                            <label>话术内容<textarea name="content" rows="4" required>{{ s.content }}</textarea></label>
+                            <label>排序<input type="number" name="sort_order" value="{{ s.sort_order }}"></label>
+                            <label style="display:flex; align-items:center; gap:8px;">
+                                <input type="checkbox" name="enabled" {% if s.enabled %}checked{% endif %} style="width:auto; margin-top:0;"> 启用
+                            </label>
+                            <button type="submit" class="btn btn-primary btn-sm">保存</button>
+                        </form>
+                    </details>
+                    <form method="post" action="/cyw800/scripts/{{ s.id }}/delete" class="inline-form"
+                          onsubmit="return confirm('确定删除话术「{{ s.title }}」？')">
+                        <button type="submit" class="btn btn-sm btn-danger">删除</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% else %}
+<div class="card center muted">还没有话术，点击上方「+ 新增话术」创建第一条</div>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,1008 @@
+{% extends "client/base.html" %}
+{% block title %}同步烧录 - {{ APP_NAME }}{% endblock %}
+
+{% block head %}
+<style>
+/* 烧录页专有样式（自带内联，避免依赖外部 CSS 版本） */
+.fw-wrap { display: grid; grid-template-columns: 1fr 380px; gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .fw-wrap { grid-template-columns: 1fr; } }
+
+.fw-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+           padding: 20px; box-shadow: var(--shadow-sm); margin-bottom: 16px; }
+.fw-card h2 { font-size: 15px; margin: 0 0 4px; border-left: 3px solid var(--primary); padding-left: 9px; }
+.fw-card .fw-sub { color: var(--text-3); font-size: 12.5px; margin: 0 0 16px; padding-left: 12px; }
+
+.fw-field { margin-bottom: 14px; }
+.fw-field > label { display: block; font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
+.fw-field select { display: block; width: 100%; padding: 10px 12px; border: 1px solid var(--line);
+                   border-radius: 9px; font-size: 14px; background: #fff; color: var(--text); font-family: inherit; }
+.fw-field select:focus { outline: 0; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(255,107,53,.13); }
+.fw-field select:disabled { background: #f6f7fb; color: var(--text-3); cursor: not-allowed; }
+.fw-field .fw-hint { font-size: 12px; color: var(--text-3); margin-top: 5px; }
+
+.fw-btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.fw-btn-row .btn { flex: 1; min-width: 150px; text-align: center; }
+
+/* 本机信息卡 */
+.fw-mach { background: #f8fafd; border: 1px dashed var(--line); border-radius: 12px; padding: 14px 16px; }
+.fw-mach .mrow { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0;
+                 border-bottom: 1px dashed #e9edf5; font-size: 13px; }
+.fw-mach .mrow:last-child { border-bottom: 0; }
+.fw-mach .mk { color: var(--text-3); flex: none; }
+.fw-mach .mv { color: var(--text); font-weight: 600; text-align: right; word-break: break-all; }
+.fw-mach .mv.big { font-size: 15px; color: var(--primary); }
+.fw-mach.none { border-style: solid; border-color: #fde2a7; background: #fffbf0; }
+
+/* 设备小卡 */
+.fw-dev { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px;
+          cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.fw-dev:hover { border-color: var(--primary); }
+.fw-dev.on { border-color: var(--primary); background: var(--primary-light); box-shadow: 0 2px 10px rgba(255,107,53,.15); }
+.fw-dev .dtop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fw-dev .dname { font-weight: 600; font-size: 13.5px; }
+.fw-dev .dmac { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; color: var(--text-3); margin-top: 3px; }
+.fw-dev .dtag { font-size: 11px; padding: 1px 8px; border-radius: 9px; background: #eef1f7; color: var(--text-2); flex: none; }
+.fw-dev .dtag.on { background: rgba(22,163,74,.12); color: var(--success); }
+
+/* 步骤说明 */
+.fw-steps { counter-reset: st; padding: 0; margin: 0; list-style: none; }
+.fw-steps li { counter-increment: st; position: relative; padding: 0 0 14px 30px; font-size: 13px;
+               color: var(--text-2); line-height: 1.65; }
+.fw-steps li::before { content: counter(st); position: absolute; left: 0; top: 1px; width: 20px; height: 20px;
+                       border-radius: 50%; background: var(--primary-light); color: var(--primary);
+                       font-size: 11.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.fw-steps li:last-child { padding-bottom: 0; }
+.fw-steps b { color: var(--text); }
+.fw-steps code { background: #f3f5fa; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+
+.fw-alert { border-radius: 10px; padding: 11px 14px; font-size: 12.5px; line-height: 1.6; margin-bottom: 12px; }
+.fw-alert.warn { background: #fffbf0; border: 1px solid #fde2a7; color: #92600a; }
+.fw-alert.info { background: var(--accent-soft); border: 1px solid var(--accent-soft-2); color: var(--accent-deep); }
+
+/* 浏览器兼容对照表（可折叠） */
+.fw-bsr { margin: 6px 0 0; font-size: 12.5px; }
+.fw-bsr > summary { cursor: pointer; color: inherit; font-weight: 600; opacity: .9; list-style: none; display: inline-flex; align-items: center; gap: 5px; }
+.fw-bsr > summary::-webkit-details-marker { display: none; }
+.fw-bsr > summary::after { content: '展开'; font-weight: 400; font-size: 11px; opacity: .7; border: 1px solid currentColor; border-radius: 20px; padding: 0 6px; }
+.fw-bsr[open] > summary::after { content: '收起'; }
+.fw-bsr > summary:hover { opacity: 1; text-decoration: underline; }
+.fw-bsr-tb { width: 100%; border-collapse: collapse; margin-top: 8px; border-radius: 8px; overflow: hidden; }
+.fw-bsr-tb th, .fw-bsr-tb td { padding: 7px 10px; text-align: left; border-bottom: 1px solid rgba(0,0,0,.07); }
+.fw-bsr-tb thead th { background: rgba(0,0,0,.045); font-weight: 600; font-size: 12px; }
+.fw-bsr-tb tbody tr:last-child td { border-bottom: 0; }
+.fw-bsr-tb .y { color: var(--success); font-weight: 600; white-space: nowrap; }
+.fw-bsr-tb .n { color: var(--danger); font-weight: 600; white-space: nowrap; }
+.fw-bsr-tb .m { color: #b45309; font-weight: 600; white-space: nowrap; }
+.fw-bsr-tb td.note { color: inherit; opacity: .8; font-size: 12px; }
+.fw-bsr-tip { margin-top: 8px; font-size: 12px; line-height: 1.7; opacity: .9; }
+.fw-bsr-tip b { font-weight: 600; }
+
+.fw-fwlist { font-size: 12.5px; }
+.fw-fwlist .fitem { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px dashed #e9edf5; }
+.fw-fwlist .fitem:last-child { border-bottom: 0; }
+.fw-fwlist .fok { color: var(--success); flex: none; }
+.fw-fwlist .fno { color: var(--text-3); flex: none; }
+.fw-fwlist .fname { flex: 1; color: var(--text-2); }
+.fw-fwlist .fsize { color: var(--text-3); font-size: 11.5px; flex: none; }
+
+.fw-empty { text-align: center; color: var(--text-3); padding: 26px 12px; font-size: 13px; }
+.fw-empty .ei { font-size: 34px; display: block; margin-bottom: 8px; opacity: .6; }
+#fwResult { margin-top: 14px; }
+
+/* av101：进入下载模式的分机型图解 */
+.fw-dl-tabs { display: flex; gap: 8px; margin: 4px 0 10px; flex-wrap: wrap; }
+.fw-dl-tab { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 5px 11px;
+             font-size: 12.5px; cursor: pointer; color: var(--text-2); font-family: inherit; }
+.fw-dl-tab.on { border-color: var(--primary); color: var(--primary); background: var(--primary-light); font-weight: 600; }
+.fw-dl-body { display: none; }
+.fw-dl-body.on { display: block; }
+.fw-dl-body .fw-steps li { padding-bottom: 10px; }
+.fw-dl-body .fw-tip { font-size: 12px; color: var(--text-3); margin-top: 6px; line-height: 1.65; }
+
+/* av101：烧录失败后的自助排查 */
+.fw-fail { background: #fffbf0; border: 1px solid #fde2a7; border-radius: 10px; padding: 12px 14px;
+           margin-top: 12px; font-size: 12.5px; line-height: 1.7; color: #92600a; }
+.fw-fail b { color: #7a4d05; }
+.fw-fail ol { margin: 8px 0 0; padding-left: 20px; }
+.fw-fail li { margin-bottom: 5px; }
+.fw-fail .fw-fail-retry { margin-top: 10px; }
+
+/* av101：波特率选择 */
+.fw-baud-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.fw-baud-row > label { font-size: 13px; font-weight: 600; color: var(--text-2); flex: none; }
+.fw-baud-row select { flex: 1; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px;
+                      font-size: 13px; background: #fff; color: var(--text); font-family: inherit; }
+.fw-baud-row select:focus { outline: 0; border-color: var(--primary); }
+.fw-baud-note { font-size: 11.5px; color: var(--text-3); margin-top: 5px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>同步烧录</h1>
+    <p class="muted">给设备重刷固件。选好主板型号和屏幕，插上 USB 线，直接点「开始在线烧录」即可；浏览器不支持时可下载烧录包本地运行。</p>
+  </div>
+</div>
+
+<div class="fw-alert info">
+  🔌 <b>网页怎么直接烧的？</b>设备通过 USB 线插在<b>你这台电脑</b>上。点「开始在线烧录」后，网页会直接和你的串口通信，把固件写进芯片——<b>全程在你电脑本地完成</b>，固件不会经过我们服务器中转，也不用装任何开发环境。<br>
+  需要 <b>Chrome / Edge 桌面版</b>（Safari、手机浏览器不支持，会自动让你走下面的下载通道）。
+
+  <details class="fw-bsr">
+    <summary>哪些浏览器能用？点这里看对照表</summary>
+    <table class="fw-bsr-tb">
+      <thead>
+        <tr><th>浏览器 / 环境</th><th>能否在线烧录</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Chrome 桌面版</td><td class="y">✅ 支持</td><td class="note">89 版起，支持最完整，推荐</td></tr>
+        <tr><td>Edge 桌面版</td><td class="y">✅ 支持</td><td class="note">和 Chrome 同内核，一样用</td></tr>
+        <tr><td>Opera、Brave、360 极速等 Chromium 系</td><td class="m">⚠️ 多数可以</td><td class="note">同内核，理论支持但未逐一实测；不行就换 Chrome</td></tr>
+        <tr><td>Firefox</td><td class="n">❌ 不支持</td><td class="note">官方明确不做这项能力</td></tr>
+        <tr><td>Safari（Mac / iPhone / iPad）</td><td class="n">❌ 不支持</td><td class="note">从未提供该能力</td></tr>
+        <tr><td>手机浏览器（含安卓 Chrome）</td><td class="n">❌ 不支持</td><td class="note">手机端没有这个接口，也没有 USB 口</td></tr>
+        <tr><td>用 http:// 打开本页</td><td class="n">❌ 不支持</td><td class="note">必须 https://（本站已是 https，正常打开即可）</td></tr>
+      </tbody>
+    </table>
+    <div class="fw-bsr-tip">
+      <b>为什么 Firefox / Safari 不给用？</b>不是我们挑浏览器，是这项能力<b>由浏览器厂商决定开不开放</b>。串口是电脑的底层硬件接口，能读写它就等于网页能往你插的任何硬件发指令。
+      Firefox 和 Safari 认为风险太大，干脆不实现；Chrome / Edge 的做法是加了三重限制——必须 https、必须你手动在弹出的列表里点选设备、必须每次授权。<br>
+      <b>用不了怎么办？</b>不用换浏览器，页面下方的 <b>② 离线烧录包</b> 任何浏览器都能走：下载一个压缩包，解压后双击「一键烧录.bat」即可，烧出来的结果和在线烧录完全一致。
+    </div>
+  </details>
+</div>
+
+<div class="fw-wrap">
+  <!-- 左：选择 + 下载 -->
+  <div>
+    <div class="fw-card">
+      <h2>1. 选择要烧录的配置</h2>
+      <p class="fw-sub">请与你手上的设备硬件保持完全一致，选错会导致屏幕不亮或无法启动。</p>
+
+      <div class="fw-field">
+        <label>开发板型号</label>
+        <select id="fwBoard">
+          {% for b in boards %}
+          <option value="{{ b.key }}">{{ b.label }}</option>
+          {% endfor %}
+        </select>
+        <div class="fw-hint" id="fwBoardNote"></div>
+      </div>
+
+      <div class="fw-field">
+        <label>屏幕</label>
+        <select id="fwScreen">
+          {% for s in screens %}
+          <option value="{{ s.key }}">{{ s.label }}</option>
+          {% endfor %}
+        </select>
+        <div class="fw-hint" id="fwScreenNote"></div>
+      </div>
+
+      <!-- ② 在线烧录（av100）：浏览器 Web Serial 直连串口 -->
+      <div class="fw-online" id="fwOnline">
+        <div class="fw-online-head">
+          <span>⚡ 在线烧录（推荐）</span>
+          <span class="tag">免下载 · 免安装</span>
+        </div>
+        <p class="fw-online-desc">
+          用 USB 线把设备插到本机电脑，点下面按钮选择串口即可开始。<b>烧录中请勿拔线、勿关页面</b>；<br>
+          若列表里出现两个串口，请选 <b>CH340</b> 那一个（另一个通常是设备自身的调试口）。
+        </p>
+        <div class="fw-btn-row">
+          <button class="btn btn-primary" id="fwFlashBtn">⚡ 开始在线烧录</button>
+          <button class="btn" id="fwFlashAbort" style="display:none">■ 中止</button>
+        </div>
+
+        <!-- av101：波特率可调。有些廉价转串口板在高速率下握手会一直失败，降到 115200 就通 -->
+        <div class="fw-baud-row">
+          <label for="fwBaud">波特率</label>
+          <select id="fwBaud">
+            {% for b in bauds %}
+            <option value="{{ b.value }}"{% if b.value == default_baud %} selected{% endif %}>{{ b.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="fw-baud-note" id="fwBaudNote"></div>
+
+        <div class="fw-prog-wrap hide" id="fwProgWrap">
+          <div class="fw-prog-bar"><div class="fw-prog-in" id="fwProgIn"></div></div>
+          <div class="fw-prog-meta">
+            <span id="fwProgStage">准备中…</span>
+            <span><b id="fwProgPct">0%</b> · <span id="fwProgSize"></span></span>
+          </div>
+        </div>
+        <div class="fw-log" id="fwLog"></div>
+      </div>
+
+      <div class="fw-alert err hide" id="fwNoSerial">
+        ⛔ 当前浏览器不支持网页直连串口（Web Serial）。请改用 <b>Chrome 或 Edge 桌面版</b> 打开本页，
+        或者使用下面的「生成并下载烧录包」，在插着设备的电脑上双击运行。
+        <span style="display:block;margin-top:6px;opacity:.85">不清楚自己的浏览器行不行？请看页面顶部「哪些浏览器能用？」的对照表。</span>
+      </div>
+
+      <hr style="border:none;border-top:1px dashed var(--line);margin:16px 0">
+
+      <h2>2. 离线烧录包（兼容所有浏览器）</h2>
+      <p class="fw-sub">如果上面那条通道用不了（Safari、手机、或没装 Chrome），走这条。</p>
+
+      <div class="fw-btn-row">
+        <button class="btn" id="fwBuildBtn">📦 生成并下载烧录包</button>
+        <button class="btn" id="fwCheckBtn">🔍 检查固件完整性</button>
+      </div>
+      <div id="fwResult"></div>
+    </div>
+
+    <div class="fw-card">
+      <h2>操作步骤</h2>
+      <p class="fw-sub">用 USB 数据线把设备连到这台电脑，按顺序做即可。</p>
+
+      <!-- av101：进入下载模式的分机型图解（参考站做法：不同板型按键位置不同，必须分开讲） -->
+      <div class="fw-alert warn" style="margin-bottom:14px">
+        ⚠️ <b>在线烧录卡在「正在连接芯片」，九成是没进下载模式。</b>请按下面机型对应的步骤重做一遍。
+      </div>
+
+      <div class="fw-dl-tabs">
+        <button class="fw-dl-tab on" data-dl="cube">星智 CUBE 2.0（成品机）</button>
+        <button class="fw-dl-tab" data-dl="cube154">1.54 寸模块（有开关机键 / 音量键 / BOOT 键）</button>
+        <button class="fw-dl-tab" data-dl="bread">ESP32-S3 面包板（排针裸露）</button>
+        <button class="fw-dl-tab" data-dl="c3">ESP32-C3 小方块</button>
+      </div>
+
+      <div class="fw-dl-body on" data-dl-body="cube">
+        <ol class="fw-steps">
+          <li><b>先拔掉</b> Type-C 线（让设备彻底断电）。</li>
+          <li><b>按住</b> 板上的 <b>BOOT</b> 键不放（成品机可能标成「开机键」，就是它）。</li>
+          <li><b>保持按住</b>，把 Type-C 线插回电脑。</li>
+          <li><b>心里数 3 秒</b>，再松开 BOOT 键。</li>
+          <li>松手后<b>屏幕应该是黑的</b>（不再显示时间/音悦台），这才算进了下载模式。</li>
+        </ol>
+        <div class="fw-tip">
+          松手后屏幕要是还在显示时间、还在放声音，说明<b>没进下载模式</b>，从第 1 步重来。<br>
+          成品机的 BOOT 键在跑起来以后会被固件当成「功能键」（按一下切音悦台），所以<b>必须在插电那一刻就按住</b>，晚按没用。
+        </div>
+      </div>
+
+      <div class="fw-dl-body" data-dl-body="cube154">
+        <ol class="fw-steps">
+          <li>先认清板上四个键：<b>开关机键</b>、<b>音量+</b>、<b>音量−</b>、<b>BOOT 键</b>。
+            进入下载模式<b>只跟 BOOT 键有关</b>，音量键不用碰。</li>
+          <li><b>先拔掉</b> Type-C 数据线，让模块彻底断电。</li>
+          <li><b>按住 BOOT 键不放</b>。</li>
+          <li><b>保持按住</b>，把 Type-C 线插回电脑。</li>
+          <li>插好线后<b>如果屏幕一直没反应（说明模块还没通电），再按一下开关机键</b>开机 ——
+            注意<b>BOOT 键从第 3 步起全程不能松</b>。</li>
+          <li><b>心里数 3 秒</b>，再松开 BOOT 键。</li>
+          <li>松手后<b>屏幕应保持全黑</b>（不显示时间、没有开机音），这才算进了下载模式。</li>
+        </ol>
+        <div class="fw-tip">
+          <b>为什么这里和上面的 2.0 成品机不一样？</b>这台模块的「开关机键」是独立的一个键，
+          不是 BOOT 键 —— 所以别照 2.0 那套「按住开机键」来做，按住开关机键是进不去的。<br>
+          开机后 BOOT 键会被固件当成功能键（按一下切音悦台），所以<b>必须在插电那一刻就按住</b>，晚按没用。<br>
+          ⚠️ 1.54 寸模块的固件和 2.0 寸成品机的固件<b>不能互刷</b>（板子和分区都不一样），
+          选型号时请选「1.54 寸模块」那一项。
+        </div>
+      </div>
+
+      <div class="fw-dl-body" data-dl-body="bread">
+        <ol class="fw-steps">
+          <li><b>先拔掉</b> USB 线。</li>
+          <li><b>按住</b> 板上丝印为 <b>BOOT</b>（或 <b>IO0</b>）的按键不放。</li>
+          <li>保持按住，<b>插回</b> USB 线。</li>
+          <li>数 3 秒后松开 BOOT。</li>
+          <li>若屏幕仍亮着，再<b>按一下 RST</b>（或 EN）键，然后立刻点烧录。</li>
+        </ol>
+        <div class="fw-tip">面包板机型按键裸露、位置好找，成功率最高。若一直失败，优先检查 USB 线是否为<b>数据线</b>。</div>
+      </div>
+
+      <div class="fw-dl-body" data-dl-body="c3">
+        <ol class="fw-steps">
+          <li><b>先拔掉</b> USB 线。</li>
+          <li>找到板上最小的两个键，一个是 <b>BOOT</b>，一个是 <b>RST/EN</b>。</li>
+          <li><b>按住 BOOT</b>，插 USB。</li>
+          <li>数 3 秒后松开 BOOT。</li>
+          <li>松手后屏幕上应无显示；若有显示，按一下 RST 再点烧录。</li>
+        </ol>
+        <div class="fw-tip">C3 板子只有 4MB flash，烧录很快。若提示「芯片型号不匹配」，说明「开发板型号」选错了。</div>
+      </div>
+
+      <hr style="border:none;border-top:1px dashed var(--line);margin:16px 0">
+
+      <p class="fw-sub" style="padding-left:0">用「离线烧录包」的话，按下面这几步走。</p>
+      <ol class="fw-steps">
+        <li>把设备用 USB 线插到电脑上（<b>用能传数据的线，不是只充电的线</b>）。</li>
+        <li>点上面的「生成并下载烧录包」，得到一个压缩包，解压到一个普通目录（路径里别带特殊符号）。</li>
+        <li>进入解压后的文件夹，<b>双击「一键烧录.bat」</b>。程序会自动装好烧录工具、识别串口并开始写入。</li>
+        <li>看到 <code>烧录成功</code> 后，拔掉 USB 再重新插上（或按一下板上复位键），设备就会用新固件启动。</li>
+        <li>如果屏幕仍然不亮：先确认<b>开发板型号和屏幕</b>是否选对，再检查屏幕排线是否插紧。</li>
+      </ol>
+      <div class="fw-alert warn">
+        ⚠️ 常见报错：<b>连接失败</b> → 按住板上 BOOT 键再插 USB；<b>Invalid head of packet</b> → 串口速度太快，脚本会自动降到 115200 重试；
+        <b>串口列表里有 2 个口</b> → CH340 芯片的第 1 个是调试口，<b>第 2 个才是烧录口</b>，脚本默认选最后一个。
+      </div>
+    </div>
+  </div>
+
+  <!-- 右：本机信息 + 我的设备 + 固件清单 -->
+  <div>
+    <div class="fw-card">
+      <h2>本机信息</h2>
+      <p class="fw-sub">从当前已连接的设备读取，用来确认要烧的固件对不对。</p>
+      {% if machine.recognized %}
+      <div class="fw-mach">
+        <div class="mrow"><span class="mk">识别结果</span><span class="mv big">{{ machine.summary }}</span></div>
+        <div class="mrow"><span class="mk">主板型号</span><span class="mv">{{ machine.hardware_model or '未上报' }}</span></div>
+        <div class="mrow"><span class="mk">屏幕尺寸</span><span class="mv">{{ machine.screen_desc or '未上报' }}</span></div>
+        <div class="mrow"><span class="mk">芯片</span><span class="mv">{{ machine.chip }}</span></div>
+        <div class="mrow"><span class="mk">固件版本</span><span class="mv">{{ machine.firmware_version or '未知' }}</span></div>
+        <div class="mrow"><span class="mk">设备名称</span><span class="mv">{{ machine.device_name }}</span></div>
+      </div>
+      <div class="fw-hint" style="margin-top:10px">
+        建议照上面的识别结果选择配置：<b>{{ machine.suggest_board or '—' }}</b> + <b>{{ machine.suggest_screen or '—' }}</b>
+      </div>
+      {% else %}
+      <div class="fw-mach none">
+        <div class="mrow"><span class="mk">状态</span><span class="mv">未识别到设备</span></div>
+      </div>
+      <div class="fw-hint" style="margin-top:10px">
+        设备开机并连上网络后，这里会自动显示它的主板型号和屏幕尺寸。<br>
+        若是新设备还没绑定，请先到 <a href="/client/bind-device" style="color:var(--primary)">设备管理</a> 完成绑定。
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="fw-card">
+      <h2>我的设备</h2>
+      <p class="fw-sub">点击选择要烧录的设备（只能给自己的设备烧）。</p>
+      {% if devices %}
+        {% for d in devices %}
+        <div class="fw-dev{% if loop.first %} on{% endif %}" data-mac="{{ d.mac }}" data-name="{{ d.name }}" data-model="{{ d.hardware_model or '' }}" data-fw="{{ d.firmware_version or '' }}">
+          <div class="dtop">
+            <span class="dname">{{ d.name }}</span>
+            <span class="dtag{% if d.online %} on{% endif %}">{{ '在线' if d.online else '离线' }}</span>
+          </div>
+          <div class="dmac">{{ d.mac }}</div>
+        </div>
+        {% endfor %}
+      {% else %}
+      <div class="fw-empty">
+        <span class="ei">📱</span>
+        还没有绑定设备<br>
+        <a href="/client/bind-device" style="color:var(--primary)">去绑定第一台设备</a>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="fw-card">
+      <h2>可用固件</h2>
+      <p class="fw-sub">服务器上已编译好的固件，只有这里打了 ✅ 的型号才能生成烧录包。</p>
+      <div class="fw-fwlist">
+        {% for f in firmware_files %}
+        <div class="fitem">
+          <span class="{{ 'fok' if f.ok else 'fno' }}">{{ '✅' if f.ok else '⛔' }}</span>
+          <span class="fname">{{ f.display_name }}</span>
+          <span class="fsize">{{ f.size_text }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="fw-hint" style="margin-top:10px;text-align:left">
+        没有固件的型号暂时只能走客服通道，请先联系售后。
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+// ============================================================================
+// av100：本页两类能力
+//   A. 在线烧录 —— 浏览器 Web Serial + esptool-js 直连本地串口写芯片（不经服务器）
+//   B. 离线烧录包 —— 服务端打包 zip，本地双击 bat（兼容所有浏览器）
+// 必须用 type="module"：vendor 下的 esptool-js 是 ESM 产物，没有 UMD 版本。
+// ============================================================================
+import { ESPLoader, Transport } from '/static/vendor/esptool-js-0.6.1.esm.js';
+import { md5 as md5hex } from '/static/vendor/spark-md5-3.0.2.esm.js';
+
+var BOARDS = {{ boards_json|safe }};
+var SCREENS = {{ screens_json|safe }};
+var DEVICES = {{ devices_json|safe }};
+// av101：在线烧录可调参数（来自后端 firmware_catalog，与离线包共用同一事实源）
+var BAUDS = {{ bauds_json|safe }};
+var DEFAULT_BAUD = {{ default_baud }};
+var HANDSHAKE_TIMEOUT_MS = {{ handshake_timeout_ms }};
+var HANDSHAKE_RETRY = {{ handshake_retry }};
+
+var elBoard = document.getElementById('fwBoard');
+var elScreen = document.getElementById('fwScreen');
+var elResult = document.getElementById('fwResult');
+var selDev = DEVICES.length ? DEVICES[0] : null;
+
+// ---- 在线烧录用到的元素 ----
+var FW_ONLINE = {{ 'true' if online_flash_enabled else 'false' }};
+var elFlashBtn = document.getElementById('fwFlashBtn');
+var elAbortBtn = document.getElementById('fwFlashAbort');
+var elProgWrap = document.getElementById('fwProgWrap');
+var elProgIn = document.getElementById('fwProgIn');
+var elProgStage = document.getElementById('fwProgStage');
+var elProgPct = document.getElementById('fwProgPct');
+var elProgSize = document.getElementById('fwProgSize');
+var elLog = document.getElementById('fwLog');
+var elNoSerial = document.getElementById('fwNoSerial');
+var elBaud = document.getElementById('fwBaud');
+var elBaudNote = document.getElementById('fwBaudNote');
+
+// 烧录中的全局句柄（用于「中止」）
+var flashing = false;
+var activeTransport = null;
+var abortRequested = false;
+
+function byKey(arr, k) {
+  for (var i = 0; i < arr.length; i++) { if (arr[i].key === k) return arr[i]; }
+  return null;
+}
+
+// ============================================================================
+// 通用小工具
+// ============================================================================
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+var LOG_MAX = 400;   // 日志最多保留行数，防止长会话把内存吃满
+function log(msg, cls) {
+  var line = document.createElement('div');
+  line.className = 'lg-' + (cls || 'i');
+  line.textContent = msg;
+  elLog.appendChild(line);
+  while (elLog.childNodes.length > LOG_MAX) elLog.removeChild(elLog.firstChild);
+  elLog.scrollTop = elLog.scrollHeight;
+}
+
+function clearLog() { elLog.innerHTML = ''; }
+
+function setProg(pct, stage, extra) {
+  var p = Math.max(0, Math.min(100, pct || 0));
+  elProgIn.style.width = p.toFixed(1) + '%';
+  elProgPct.textContent = p.toFixed(0) + '%';
+  if (stage) elProgStage.textContent = stage;
+  if (extra !== undefined) elProgSize.textContent = extra;
+}
+
+function progClass(cls) {
+  elProgIn.classList.remove('ok', 'err');
+  if (cls) elProgIn.classList.add(cls);
+}
+
+function humanMB(n) {
+  if (!n) return '0 MB';
+  return (n / 1048576).toFixed(1) + ' MB';
+}
+
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+// av101：给任意 Promise 套一个看门狗。
+// 为什么必须要有：设备 USB-CDC 在没进下载模式时不会回应握手，
+// 没有超时的话页面会无限期停在「正在连接芯片…」，客户以为死机。
+function withTimeout(promise, ms, msg) {
+  var timer;
+  var guard = new Promise(function (_, reject) {
+    timer = setTimeout(function () { reject(new Error(msg)); }, ms);
+  });
+  return Promise.race([promise, guard]).finally(function () {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+// av101：把 esptool 抛出的原始错误翻译成客户能照着做的中文。
+// 参考站的做法是只给一句提示，我们更进一步：直接告诉他下一步按哪个键。
+function friendlyError(msg) {
+  var m = String(msg || '');
+  if (/No port selected|user cancel|NotFoundError|no port selected/i.test(m)) {
+    return '已取消选择串口。插好 USB 线后重试即可。';
+  }
+  if (/Failed to connect|Timed out waiting for packet|没有回应下载模式|Invalid head of packet/i.test(m)) {
+    return '设备没有回应（多半是没进下载模式）。\n请：① 拔掉 USB ② 按住板上 BOOT 键不放 ③ 保持按住插回 USB ④ 数 3 秒后松开 ⑤ 再点一次烧录。';
+  }
+  if (/Access is denied|Failed to open serial port|PermissionError/i.test(m)) {
+    return '串口被别的程序占用了。请关掉串口助手、Arduino IDE、另一个浏览器标签页等可能占用串口的程序，然后拔插一次 USB 重试。';
+  }
+  if (/芯片型号不匹配/.test(m)) {
+    return m;   // 这条已经是完整中文说明，直接用
+  }
+  if (/md5 不符|校验不通过/.test(m)) {
+    return m;
+  }
+  return m;
+}
+
+// ============================================================================
+// 板型 / 屏幕联动（与离线通道共用）
+// ============================================================================
+function syncScreenOptions() {
+  var b = byKey(BOARDS, elBoard.value);
+  if (!b) return;
+  var keep = elScreen.value;
+  elScreen.innerHTML = '';
+  var list = SCREENS.filter(function (s) { return s.kind === b.screen_kind; });
+  list.forEach(function (s) {
+    var o = document.createElement('option');
+    o.value = s.key;
+    o.textContent = s.label + (s.has_firmware ? '' : '（暂无固件）');
+    elScreen.appendChild(o);
+  });
+  var found = list.some(function (s) { return s.key === keep; });
+  if (found) elScreen.value = keep;
+  syncNotes();
+}
+
+function syncNotes() {
+  var b = byKey(BOARDS, elBoard.value);
+  var s = byKey(SCREENS, elScreen.value);
+  document.getElementById('fwBoardNote').textContent = b ? (b.note || '') + '　芯片：' + b.chip + '　Flash：' + b.flash_size : '';
+  if (s) {
+    var t = s.driver ? (s.driver + ' 驱动') : '';
+    if (s.resolution) t += '　' + s.resolution;
+    t += s.has_firmware ? '　✅ 固件已就绪' : '　⛔ 固件暂未编译';
+    document.getElementById('fwScreenNote').textContent = t;
+  } else {
+    document.getElementById('fwScreenNote').textContent = '';
+  }
+}
+
+function bindDevCards() {
+  var cards = document.querySelectorAll('.fw-dev');
+  Array.prototype.forEach.call(cards, function (c) {
+    c.addEventListener('click', function () {
+      Array.prototype.forEach.call(cards, function (x) { x.classList.remove('on'); });
+      c.classList.add('on');
+      selDev = { name: c.dataset.name, mac: c.dataset.mac, hardware_model: c.dataset.model, firmware_version: c.dataset.fw };
+    });
+  });
+}
+
+function show(html, cls) {
+  elResult.innerHTML = '<div class="fw-alert ' + (cls || 'info') + '">' + html + '</div>';
+}
+
+// av101：烧录失败后，直接在页面上给一份「照着做就能过」的排查清单。
+// 参考站失败只给一句「没有进度条更新，代表没有进入下载模式」，
+// 客户还得自己去翻教程页；我们把下一步动作直接摆在他眼前。
+function showFailureHelp(msg) {
+  var isConnect = /下载模式|没有回应|Failed to connect|Timed out/i.test(String(msg || ''));
+  if (!isConnect) return;
+  var box = document.createElement('div');
+  box.className = 'fw-fail';
+  box.innerHTML =
+    '<b>别急，按下面做一遍，九成能成：</b>' +
+    '<ol>' +
+    '<li>把 USB 线从电脑上<b>拔掉</b>。</li>' +
+    '<li><b>按住</b>板上的 <b>BOOT</b> 键，<b>手不要松</b>。</li>' +
+    '<li>保持按住，把 USB 线<b>插回去</b>。</li>' +
+    '<li><b>心里数 3 秒</b>，再松开 BOOT。</li>' +
+    '<li>这时<b>屏幕应该是黑的</b>（不再显示时间或音悦台）。如果是黑的，直接点上面的「开始在线烧录」。</li>' +
+    '</ol>' +
+    '<div style="margin-top:8px">' +
+    '· 还不行？把上面那个「波特率」<b>改成 115200</b> 再试一次（廉价转串口板常卡在高速率）。<br>' +
+    '· 串口列表里有<b>两个口</b>？选 <b>CH340</b> 那个，别选设备自带的调试口。<br>' +
+    '· 用的是<b>充电线</b>吗？换成能传数据的线，这是最常见的坑。' +
+    '</div>' +
+    '<div class="fw-fail-retry">' +
+    '<button class="btn" id="fwRetryBtn" style="font-size:12.5px;padding:6px 14px">🔄 我已按上面做完，再试一次</button>' +
+    '</div>';
+  elResult.appendChild(box);
+  var btn = document.getElementById('fwRetryBtn');
+  if (btn) btn.addEventListener('click', function () { startOnlineFlash(); });
+}
+
+function busy(btn, on, text) {
+  btn.disabled = on;
+  if (on) { btn.dataset.old = btn.textContent; btn.textContent = text || '处理中…'; }
+  else if (btn.dataset.old) { btn.textContent = btn.dataset.old; }
+}
+
+// ============================================================================
+// A. 在线烧录（esptool-js）
+// ============================================================================
+
+/** 读固件字节流并本地算 md5，边下载边报进度。 */
+async function fetchFirmware(board, screen) {
+  setProg(2, '正在下载固件…', '');
+  log('正在从服务器下载固件（约 9MB）…');
+  var resp = await fetch(
+    '/client/firmware/raw?board=' + encodeURIComponent(board) + '&screen=' + encodeURIComponent(screen),
+    { credentials: 'same-origin' }
+  );
+  if (!resp.ok) {
+    var msg = '下载固件失败（HTTP ' + resp.status + '）';
+    try {
+      var j = await resp.json();
+      if (j && j.error) msg = j.error;
+    } catch (e) { /* 非 json，用默认文案 */ }
+    throw new Error(msg);
+  }
+
+  var total = parseInt(resp.headers.get('X-Firmware-Size') || '0', 10) || 0;
+  var wantMd5 = (resp.headers.get('X-Firmware-Md5') || '').toLowerCase();
+  var reader = resp.body.getReader();
+  var chunks = [];
+  var got = 0;
+
+  for (;;) {
+    var r = await reader.read();
+    if (r.done) break;
+    chunks.push(r.value);
+    got += r.value.length;
+    if (total) {
+      // 下载占总进度 0~10%
+      var pct = 2 + 8 * (got / total);
+      setProg(pct, '正在下载固件…', humanMB(got) + ' / ' + humanMB(total));
+    }
+  }
+
+  var buf = new Uint8Array(got);
+  var off = 0;
+  for (var i = 0; i < chunks.length; i++) { buf.set(chunks[i], off); off += chunks[i].length; }
+
+  log('固件下载完成：' + humanMB(got), 'ok');
+
+  // 本地校验 md5：防下载被截断/篡改，这是"不烧坏设备"的第一道闸
+  setProg(10, '正在校验固件完整性…');
+  var realMd5 = md5hex(buf.buffer);
+  if (wantMd5 && realMd5 !== wantMd5) {
+    throw new Error('固件校验不通过（md5 不符，可能下载不完整）。请重试；若反复失败请联系客服。\n期望 ' + wantMd5 + '\n实际 ' + realMd5);
+  }
+  log('固件 md5 校验通过：' + realMd5, 'ok');
+  return { data: buf, md5: realMd5, size: got };
+}
+
+/** 在线烧录主流程。 */
+async function startOnlineFlash() {
+  if (flashing) return;
+
+  if (!FW_ONLINE) {
+    show('⛔ 在线烧录当前未开放，请使用下方「生成并下载烧录包」。', 'warn');
+    return;
+  }
+  if (!navigator.serial) {
+    elNoSerial.classList.remove('hide');
+    elNoSerial.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+
+  var b = byKey(BOARDS, elBoard.value);
+  var s = byKey(SCREENS, elScreen.value);
+  if (!b || !s) { show('❌ 请先选择开发板型号与屏幕', 'warn'); return; }
+  if (!s.has_firmware) { show('❌ 该屏幕组合暂无固件，无法烧录', 'warn'); return; }
+
+  flashing = true;
+  abortRequested = false;
+  clearLog();
+  elProgWrap.classList.remove('hide');
+  progClass('');
+  setProg(0, '准备中…', '');
+  elFlashBtn.disabled = true;
+  elFlashBtn.dataset.old = elFlashBtn.textContent;
+  elFlashBtn.textContent = '烧录中…';
+  elAbortBtn.style.display = '';
+
+  var transport = null;
+  var port = null;
+  var t0 = Date.now();
+
+  try {
+    // ---- 1) 取固件（含本地 md5 校验）----
+    var fw = await fetchFirmware(b.key, s.key);
+
+    // ---- 2) 让用户选串口 ----
+    setProg(10, '请在弹出的窗口中选择串口…');
+    log('请在弹出的窗口中选择设备串口（CH340）…', 'w');
+    port = await navigator.serial.requestPort();
+    var info = port.getInfo ? port.getInfo() : {};
+    log('已选择串口：USB VID=' + (info.usbVendorId || '-') + ' PID=' + (info.usbProductId || '-'), 'ok');
+
+    // ---- 3) 开串口 + 握手 ----
+    setProg(11, '正在打开串口…');
+    // Transport(port, tracing)：tracing=false，否则每条读写都往 console 刷，长烧录会卡
+    transport = new Transport(port, false);
+    activeTransport = transport;
+
+    var terminal = {
+      clean: function () {},
+      writeLine: function (d) { log(String(d), 'd'); },
+      write: function (d) { log(String(d).replace(/\n$/, ''), 'd'); },
+    };
+
+    var esploader = new ESPLoader({
+      transport: transport,
+      baudrate: 115200,       // 握手固定 115200，握手成功后再升速
+      terminal: terminal,
+      debugLogging: false,
+    });
+
+    // ---- 3) 握手（带看门狗 + 自动重试）----
+    // av101：参考站的连接是「一次不成就算了」，我们改成自动重试：
+    //   第 1 次用 115200 直连；失败后不再麻烦用户重选串口，
+    //   而是断开重连（重连会重新触发 DTR/RTS 复位时序，能救回一批
+    //   「芯片停在应用固件没进下载模式」的现场）。
+    var chipName = null;
+    var lastErr = null;
+    var attempts = Math.max(1, HANDSHAKE_RETRY || 1);
+
+    for (var attempt = 1; attempt <= attempts; attempt++) {
+      if (abortRequested) throw new Error('已被用户中止');
+      try {
+        if (attempt > 0 && attempt > 1) {
+          setProg(12, '正在重试连接（第 ' + attempt + ' / ' + attempts + ' 次）…');
+          log('第 ' + (attempt - 1) + ' 次握手失败，正在自动重试…', 'w');
+          // 断开 + 重开：让 DTR/RTS 重新拉一次，等于帮用户"按了复位"
+          try { await transport.disconnect(); } catch (e) { /* 可能已断 */ }
+          await sleep(400);
+          transport = new Transport(port, false);
+          activeTransport = transport;
+          esploader = new ESPLoader({
+            transport: transport,
+            baudrate: 115200,
+            terminal: terminal,
+            debugLogging: false,
+          });
+        }
+
+        setProg(12, '正在连接芯片…（第 ' + attempt + ' / ' + attempts + ' 次）');
+        log('正在连接芯片（第 ' + attempt + ' / ' + attempts + ' 次）…');
+        chipName = await withTimeout(
+          esploader.main(),
+          HANDSHAKE_TIMEOUT_MS,
+          '连接芯片超时（' + (HANDSHAKE_TIMEOUT_MS / 1000) + ' 秒无回应）：设备没有回应下载模式握手。\n' +
+          '请确认已按住 BOOT 键插线，或把波特率降到 115200 后重试。'
+        );
+        log('芯片识别成功：' + chipName, 'ok');
+        lastErr = null;
+        break;
+      } catch (e) {
+        lastErr = e;
+        log('第 ' + attempt + ' 次连接失败：' + (e && e.message ? e.message : e), 'e');
+        if (attempt >= attempts) throw e;
+      }
+    }
+
+    if (!chipName) throw (lastErr || new Error('连接芯片失败'));
+
+    // 板型和实际芯片要对得上，否则参数全是错的（例如 C3 用 S3 参数 → 烧完不启动）
+    var wantChip = (b.chip || '').toLowerCase();
+    var gotChip = String(chipName || '').toLowerCase();
+    if (wantChip && gotChip.indexOf('esp32') >= 0 && gotChip.indexOf(wantChip.replace('esp32', '')) < 0) {
+      throw new Error(
+        '芯片型号不匹配：你选的是「' + b.label + '」（' + b.chip + '），' +
+        '但实际连上的是 ' + chipName + '。\n请回去把「开发板型号」改成与实际硬件一致后再烧，否则设备无法启动。'
+      );
+    }
+
+    // ---- 4) 升速（可选，失败就降回 115200 重连）----
+    // av101：波特率改为客户可选。以前写死 b.baud，遇到廉价转串口板在 460800 下
+    // 握手一直失败就只能干瞪眼；现在客户自己降到 115200 就能过。
+    var baud = parseInt(elBaud && elBaud.value, 10) || parseInt(b.baud, 10) || DEFAULT_BAUD;
+    try {
+      setProg(13, '正在提速到 ' + baud + '…');
+      await transport.setDTR(false);
+      await transport.setRTS(true);
+      await sleep(100);
+      await transport.setRTS(false);
+      await sleep(50);
+      await esploader.changeBaud(baud);
+      log('串口已提速到 ' + baud, 'ok');
+    } catch (e) {
+      // av101：升速失败自动降一档重试，而不是直接放弃回 115200。
+      // 阶梯：所选 → 460800 → 115200，任一级成功就停。
+      log('提速到 ' + baud + ' 失败，正在自动降速重试：' + e.message, 'w');
+      var ladder = [460800, 115200];
+      var lowered = false;
+      for (var li = 0; li < ladder.length; li++) {
+        var tryBaud = ladder[li];
+        if (tryBaud >= baud) continue;
+        try {
+          if (li > 0) {
+            try { await transport.disconnect(); } catch (e2) { /* 可能已断 */ }
+            await sleep(300);
+            transport = new Transport(port, false);
+            activeTransport = transport;
+            esploader = new ESPLoader({
+              transport: transport, baudrate: 115200, terminal: terminal, debugLogging: false,
+            });
+            await withTimeout(esploader.main(), HANDSHAKE_TIMEOUT_MS, '降速重连时握手超时');
+          }
+          await esploader.changeBaud(tryBaud);
+          baud = tryBaud;
+          lowered = true;
+          log('已自动降速到 ' + baud, 'ok');
+          break;
+        } catch (e3) {
+          log('降速到 ' + tryBaud + ' 仍失败：' + e3.message, 'w');
+        }
+      }
+      if (!lowered) {
+        log('降速均失败，继续使用 115200（不影响烧录，只是稍慢）', 'w');
+        baud = 115200;
+      }
+    }
+
+    if (abortRequested) throw new Error('已被用户中止');
+
+    // ---- 5) 写 flash（占总进度 15~99%）----
+    setProg(15, '正在写固件…', '0%');
+    log('开始写固件：' + b.label + ' / ' + s.label);
+    log('  地址 ' + (b.flash_addr || '0x0') + '　模式 ' + (b.flash_mode || 'dio') +
+        '　频率 ' + (b.flash_freq || '80m') + '　容量 ' + b.flash_size);
+
+    var lastLog = 0;
+    await esploader.writeFlash({
+      fileArray: [{ data: fw.data, address: 0x0 }],
+      flashMode: b.flash_mode || 'dio',
+      flashFreq: b.flash_freq || '80m',
+      flashSize: b.flash_size || '16MB',
+      eraseAll: false,
+      compress: true,
+      reportProgress: function (fileIndex, written, total) {
+        if (abortRequested) return;
+        var ratio = total ? (written / total) : 0;
+        var pct = 15 + 84 * ratio;   // 15% ~ 99%
+        setProg(pct, '正在写固件…', Math.round(ratio * 100) + '%');
+        var now = Date.now();
+        if (now - lastLog > 1500) {   // 别刷太密，1.5s 一条
+          lastLog = now;
+          log('  已写入 ' + humanMB(written) + ' / ' + humanMB(total), 'd');
+        }
+      },
+      // esptool-js 要求提供 md5 计算函数，用来比对芯片回读的校验值
+      calculateMD5Hash: function (image) { return md5hex(image.buffer ? image.buffer : image); },
+    });
+
+    if (abortRequested) throw new Error('已被用户中止');
+
+    // ---- 6) 复位 + 收尾 ----
+    setProg(99, '正在重启设备…');
+    log('烧录完成，正在硬复位设备…', 'ok');
+    try {
+      await esploader.after('hard_reset');
+    } catch (e) {
+      log('硬复位指令未返回（常见，不影响）：' + e.message, 'd');
+    }
+
+    setProg(100, '烧录成功', '100%');
+    progClass('ok');
+    log('✅ 全部完成，用时 ' + ((Date.now() - t0) / 1000).toFixed(1) + ' 秒', 'ok');
+    log('设备现在会自动重启连网，屏上应显示激活码；若屏幕不亮，请检查所选屏幕型号是否与实际一致。', 'w');
+    show('✅ 在线烧录成功！设备已自动重启。若屏幕不亮或一直卡在启动画面，请确认「屏幕」选项与实际硬件一致。', 'info');
+
+  } catch (e) {
+    progClass('err');
+    var msg = friendlyError((e && e.message) ? e.message : String(e));
+    if (abortRequested) msg = '已中止烧录。设备可能处于未完成状态，请重新烧录一次。';
+    setProg(0, '中断', '');
+    log('❌ ' + msg, 'e');
+    show('❌ 烧录未完成：' + esc(msg).replace(/\n/g, '<br>'), 'warn');
+    showFailureHelp(msg);
+  } finally {
+    flashing = false;
+    activeTransport = null;
+    elFlashBtn.disabled = false;
+    if (elFlashBtn.dataset.old) elFlashBtn.textContent = elFlashBtn.dataset.old;
+    elAbortBtn.style.display = 'none';
+    if (transport) {
+      try { await transport.disconnect(); } catch (e) { /* 已断开 */ }
+    }
+  }
+}
+
+elFlashBtn.addEventListener('click', function () { startOnlineFlash(); });
+
+elAbortBtn.addEventListener('click', function () {
+  abortRequested = true;
+  log('收到中止指令，正在停在安全点…', 'w');
+  if (activeTransport) {
+    try { activeTransport.disconnect(); } catch (e) { /* 已断开 */ }
+  }
+});
+
+// 拔线时给个提示，避免用户以为是网页卡了
+if (navigator.serial && navigator.serial.addEventListener) {
+  navigator.serial.addEventListener('disconnect', function () {
+    if (flashing) log('⚠️ 检测到设备已断开连接', 'e');
+  });
+}
+
+// ============================================================================
+// B. 离线烧录包（原有通道）
+// ============================================================================
+document.getElementById('fwBuildBtn').addEventListener('click', function () {
+  var self = this;
+  busy(self, true, '正在打包…');
+  show('正在生成烧录包，固件约 9MB，请稍候…');
+  var body = new FormData();
+  body.append('board_key', elBoard.value);
+  body.append('screen_key', elScreen.value);
+  if (selDev && selDev.mac) body.append('mac', selDev.mac);
+
+  fetch('/client/firmware/package', { method: 'POST', body: body, credentials: 'same-origin' })
+    .then(function (r) {
+      var ct = r.headers.get('Content-Type') || '';
+      if (ct.indexOf('application/json') >= 0) {
+        return r.json().then(function (j) { throw new Error(j.error || j.detail || '生成失败'); });
+      }
+      if (!r.ok) { throw new Error('服务返回 ' + r.status); }
+      return r.blob();
+    })
+    .then(function (blob) {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'fanyue_flash_' + elBoard.value + '_' + elScreen.value + '.zip';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      show('✅ 烧录包已开始下载（' + (blob.size / 1048576).toFixed(1) + ' MB）。解压后双击「一键烧录.bat」即可。', 'info');
+    })
+    .catch(function (e) { show('❌ ' + e.message, 'warn'); })
+    .finally(function () { busy(self, false); });
+});
+
+document.getElementById('fwCheckBtn').addEventListener('click', function () {
+  var self = this;
+  busy(self, true, '检查中…');
+  fetch('/client/firmware/check', { credentials: 'same-origin' })
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      // 注意：这里末尾漏了一个 ')' 会在解析时报 SyntaxError，整段脚本都不执行
+      var lines = (j.items || []).map(function (it) {
+        return (it.ok ? '✅ ' : '⛔ ') + it.display_name + '　' + (it.size_text || '') + (it.ok ? '' : '　' + (it.error || ''));
+      });
+      show('<b>固件体检结果</b><br>' + lines.join('<br>'), 'info');
+    })
+    .catch(function (e) { show('❌ ' + e.message, 'warn'); })
+    .finally(function () { busy(self, false); });
+});
+
+elBoard.addEventListener('change', syncScreenOptions);
+elScreen.addEventListener('change', syncNotes);
+
+// av101：波特率说明跟随选择变化
+function syncBaudNote() {
+  if (!elBaud) return;
+  var v = parseInt(elBaud.value, 10);
+  var hit = null;
+  for (var i = 0; i < BAUDS.length; i++) { if (BAUDS[i].value === v) { hit = BAUDS[i]; break; } }
+  if (elBaudNote) elBaudNote.textContent = hit ? ('注意：' + hit.note) : '';
+}
+if (elBaud) elBaud.addEventListener('change', syncBaudNote);
+
+// av101：进入下载模式的分机型切换
+function bindDlTabs() {
+  var tabs = document.querySelectorAll('.fw-dl-tab');
+  var bodies = document.querySelectorAll('.fw-dl-body');
+  Array.prototype.forEach.call(tabs, function (t) {
+    t.addEventListener('click', function () {
+      var key = t.dataset.dl;
+      Array.prototype.forEach.call(tabs, function (x) { x.classList.remove('on'); });
+      Array.prototype.forEach.call(bodies, function (b) {
+        b.classList.toggle('on', b.dataset.dlBody === key);
+      });
+      t.classList.add('on');
+    });
+  });
+}
+
+syncScreenOptions();
+bindDevCards();
+bindDlTabs();
+syncBaudNote();
+
+// 不支持 Web Serial 就别让用户白点：直接标灰 + 显示红字说明
+if (!navigator.serial || !FW_ONLINE) {
+  elNoSerial.classList.remove('hide');
+  elFlashBtn.disabled = true;
+  elFlashBtn.textContent = '⚡ 当前浏览器不支持在线烧录';
+  elFlashBtn.title = '请使用 Chrome / Edge 桌面版，或改用下方离线烧录包';
+}
+</script>
+{% endblock %}

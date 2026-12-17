@@ -1,0 +1,50 @@
+{% extends "client/base.html" %}
+{% block title %}账户与安全{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>🔐 账户与安全</h1>
+    <p class="muted">查看账户信息，修改你的登录密码，保障账号安全。</p>
+  </div>
+</div>
+
+{% if ok %}
+<div class="alert alert-success">✅ 密码修改成功，下次登录请使用新密码。</div>
+{% endif %}
+{% if error %}
+<div class="alert alert-error">⚠️ {{ error }}</div>
+{% endif %}
+
+<div class="card">
+  <h2>账户信息</h2>
+  <style>
+    .ac-info { display: flex; flex-direction: column; }
+    .ac-info .row { display: flex; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+    .ac-info .row:last-child { border-bottom: 0; }
+    .ac-info .k { width: 108px; flex: none; color: var(--text-2); font-size: 13px; }
+    .ac-info .v { color: var(--text); font-size: 13px; word-break: break-all; }
+  </style>
+  <div class="ac-info">
+    <div class="row"><span class="k">登录手机号</span><span class="v">{{ phone }}</span></div>
+    {% if nickname %}<div class="row"><span class="k">昵称</span><span class="v">{{ nickname }}</span></div>{% endif %}
+    {% if email %}<div class="row"><span class="k">邮箱</span><span class="v">{{ email }}</span></div>{% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>修改登录密码</h2>
+  <p class="muted">新密码至少 6 位。修改成功后，当前登录状态保持不变，下次登录需使用新密码。</p>
+  <form method="post" action="/client/account/password">
+    <label>原密码
+      <input type="password" name="old_password" placeholder="输入当前登录密码" required autocomplete="current-password">
+    </label>
+    <label>新密码
+      <input type="password" name="new_password" placeholder="至少 6 位" minlength="6" required autocomplete="new-password">
+    </label>
+    <label>确认新密码
+      <input type="password" name="new_password2" placeholder="再次输入新密码" minlength="6" required autocomplete="new-password">
+    </label>
+    <button type="submit" class="btn btn-primary">保存新密码</button>
+  </form>
+</div>
+{% endblock %}

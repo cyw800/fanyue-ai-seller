@@ -1,0 +1,145 @@
+{% extends "admin/base.html" %}
+{% block title %}STT 服务商{% endblock %}
+{% block page_title %}STT 服务商{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>STT 语音转文字服务商</h1>
+        <div class="muted">设备录音 → Opus 解码 → PCM 16k → 送到下面配置的 provider。</div>
+    </div>
+    <div class="page-head-actions">
+        <button type="button" id="btn-sync-stt" class="btn btn-primary">🔄 同步到 STT 定价</button>
+    </div>
+</div>
+<div id="sync-banner-stt" class="alert" style="display:none; margin-bottom:14px"></div>
+
+{% if not providers %}
+<div class="alert alert-info">还没有配置 STT provider。未配置时听音会被忽略（设备沉默）。</div>
+{% endif %}
+
+<div class="table-wrap">
+<table class="table">
+    <thead>
+        <tr>
+            <th>名称</th>
+            <th>类型</th>
+            <th>API Key / Base URL</th>
+            <th>模型</th>
+            <th>优先级</th>
+            <th>启用</th>
+            <th>操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for p in providers %}
+        <tr>
+            <form method="post" action="/cyw800/stt-providers/{{ p.id }}">
+                <td><code>{{ p.name }}</code></td>
+                <td>
+                    <select name="provider_kind" style="width:130px; padding:6px">
+                        <option value="aliyun_asr" {% if p.provider_kind=='aliyun_asr' %}selected{% endif %}>aliyun_asr</option>
+                        <option value="openai_whisper" {% if p.provider_kind=='openai_whisper' %}selected{% endif %}>openai_whisper</option>
+                    </select>
+                </td>
+                <td><input name="base_url" value="{{ p.base_url or '' }}" style="width:160px" placeholder="(可选)"></td>
+                <td><input name="model_name" value="{{ p.model_name or '' }}" style="width:140px" placeholder="whisper-1"></td>
+                <td><input type="number" name="priority" value="{{ p.priority }}" style="width:60px"></td>
+                <td><label class="switch"><input type="checkbox" name="enabled" {% if p.enabled %}checked{% endif %}><span></span></label></td>
+                <td>
+                    <input type="hidden" name="api_key" value="{{ p.api_key or '' }}">
+                    <input type="hidden" name="extra_config" value="{{ p.extra_config or '' }}">
+                    <input type="hidden" name="note" value="{{ p.note or '' }}">
+                    <button type="submit" class="btn btn-small btn-primary">保存</button>
+                    <button type="button" class="btn btn-small" onclick="document.getElementById('del-stt-{{ p.id }}').submit()">删除</button>
+                </td>
+            </form>
+            <form id="del-stt-{{ p.id }}" method="post" action="/cyw800/stt-providers/{{ p.id }}/delete" style="display:none"></form>
+        </tr>
+        <tr>
+            <td colspan="7" style="padding-top:0">
+                <details>
+                    <summary class="muted" style="cursor:pointer">展开完整字段</summary>
+                    <form method="post" action="/cyw800/stt-providers/{{ p.id }}" style="margin-top:8px; padding:10px; background:var(--gray-1); border-radius:6px">
+                        <input type="hidden" name="name" value="{{ p.name }}">
+                        <input type="hidden" name="provider_kind" value="{{ p.provider_kind }}">
+                        <input type="hidden" name="base_url" value="{{ p.base_url or '' }}">
+                        <input type="hidden" name="model_name" value="{{ p.model_name or '' }}">
+                        <input type="hidden" name="priority" value="{{ p.priority }}">
+                        <input type="hidden" name="enabled" value="{{ 'on' if p.enabled else 'off' }}">
+                        <label style="display:block">API Key / AppKey <input name="api_key" value="{{ p.api_key or '' }}" style="width:100%"></label>
+                        <label style="display:block">extra_config (JSON) <textarea name="extra_config" rows="3" style="width:100%; font-family:ui-monospace,monospace; font-size:12px" placeholder='{"app_key":"xxx","token":"yyy"}'>{{ p.extra_config or '' }}</textarea></label>
+                        <label style="display:block">备注 <input name="note" value="{{ p.note or '' }}" style="width:100%"></label>
+                        <button type="submit" class="btn btn-small btn-primary">保存完整字段</button>
+                    </form>
+                </details>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+
+<h2>添加新 STT Provider</h2>
+<form method="post" action="/cyw800/stt-providers/new" style="background:#fff; padding:20px; border:1px solid var(--gray-2); border-radius:8px; max-width:800px">
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px">
+        <label>名称 <input name="name" required placeholder="阿里云一句话"></label>
+        <label>类型
+            <select name="provider_kind">
+                <option value="aliyun_asr">aliyun_asr（阿里云一句话识别）</option>
+                <option value="openai_whisper">openai_whisper（OpenAI Whisper 兼容）</option>
+            </select>
+        </label>
+        <label>Base URL（whisper 必填）<input name="base_url" placeholder="https://api.openai.com/v1"></label>
+        <label>API Key <input name="api_key" placeholder="AppKey 或 Bearer"></label>
+        <label>模型名 <input name="model_name" placeholder="whisper-1 / paraformer-v1"></label>
+        <label>优先级 <input type="number" name="priority" value="100"></label>
+        <label style="grid-column:span 2">extra_config (JSON) <textarea name="extra_config" rows="3" style="width:100%; font-family:ui-monospace,monospace; font-size:12px" placeholder='aliyun: {"app_key":"xxx","token":"yyy"}&#10;whisper: {"language":"zh"}'></textarea></label>
+        <label style="grid-column:span 2">备注 <input name="note"></label>
+        <label style="grid-column:span 2"><label class="switch"><input type="checkbox" name="enabled" checked><span></span></label> 启用</label>
+    </div>
+    <button type="submit" class="btn btn-primary" style="margin-top:12px">添加</button>
+</form>
+
+<h2 style="margin-top:32px">如何获取阿里云一句话识别 Token</h2>
+<ol class="muted">
+    <li>阿里云控制台开通「智能语音交互」服务</li>
+    <li>创建项目拿到 <code>AppKey</code></li>
+    <li>服务端调 <code>https://nls-meta.cn-shanghai.aliyuncs.com/v2/api/gettoken?key=<AccessKeyId>&secret=<AccessKeySecret></code> 拿 24h 有效的 Token</li>
+    <li>把 AppKey + Token 填到上方 extra_config（accesskey/secret 用你自己的）</li>
+</ol>
+
+<script>
+(function () {
+    const btn = document.getElementById("btn-sync-stt");
+    const banner = document.getElementById("sync-banner-stt");
+    if (!btn) return;
+    function showBanner(kind, text) {
+        banner.className = "alert alert-" + kind;
+        banner.textContent = text;
+        banner.style.display = "block";
+    }
+    btn.addEventListener("click", async function () {
+        if (!confirm("确认把当前已启用的 STT provider 模型同步到 STT 定价？\n\n- 已存在（按 STT+model_name 唯一）会保留原价格\n- 新增默认 0/0 元、未启用")) return;
+        btn.disabled = true; const old = btn.textContent; btn.textContent = "同步中…";
+        try {
+            const resp = await fetch("/cyw800/pricing/sync", {
+                method: "POST", headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({source: "manual", type: "stt"})
+            });
+            const j = await resp.json();
+            if (!resp.ok || !j.ok) throw new Error(j.detail || ("HTTP " + resp.status));
+            const s = (j.summary || {}).stt || {};
+            const added = s.added || [], skipped = s.skipped || [];
+            const msg = "✅ STT 同步完成：新增 " + added.length + " 个（已存在跳过 " + skipped.length + " 个）"
+                + (added.length ? "\n新增：" + added.join("、") : "");
+            alert(msg);
+            showBanner("success", msg.replace(/\n/g, " · "));
+        } catch (e) {
+            showBanner("danger", "❌ 同步失败：" + e.message);
+        } finally {
+            btn.disabled = false; btn.textContent = old;
+        }
+    });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,146 @@
+{% extends "admin/base.html" %}
+{% block title %}TTS 服务商{% endblock %}
+{% block page_title %}TTS 服务商{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>TTS 文字转语音服务商</h1>
+        <div class="muted">LLM 文本 → 音频 → Opus 编码 → WS 二进制帧回推设备。默认 edge-tts 免 Key。</div>
+    </div>
+    <div class="page-head-actions">
+        <button type="button" id="btn-sync-tts" class="btn btn-primary">🔄 同步到 TTS 定价</button>
+    </div>
+</div>
+<div id="sync-banner-tts" class="alert" style="display:none; margin-bottom:14px"></div>
+
+{% if not providers %}
+<div class="alert alert-info">还没有配置 TTS provider。未配置时启用 edge-tts 默认音色（zh-CN-XiaoxiaoNeural）。</div>
+{% endif %}
+
+<div class="table-wrap">
+<table class="table">
+    <thead>
+        <tr>
+            <th>名称</th>
+            <th>类型</th>
+            <th>Base URL</th>
+            <th>Voice/模型</th>
+            <th>优先级</th>
+            <th>启用</th>
+            <th>操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for p in providers %}
+        <tr>
+            <form method="post" action="/cyw800/tts-providers/{{ p.id }}">
+                <td><code>{{ p.name }}</code></td>
+                <td>
+                    <select name="provider_kind" style="width:130px; padding:6px">
+                        <option value="edge_tts" {% if p.provider_kind=='edge_tts' %}selected{% endif %}>edge_tts</option>
+                        <option value="openai_tts" {% if p.provider_kind=='openai_tts' %}selected{% endif %}>openai_tts</option>
+                        <option value="aliyun_tts" {% if p.provider_kind=='aliyun_tts' %}selected{% endif %}>aliyun_tts</option>
+                    </select>
+                </td>
+                <td><input name="base_url" value="{{ p.base_url or '' }}" style="width:160px" placeholder="(可选)"></td>
+                <td><input name="model_name" value="{{ p.model_name or '' }}" style="width:140px" placeholder="zh-CN-XiaoxiaoNeural"></td>
+                <td><input type="number" name="priority" value="{{ p.priority }}" style="width:60px"></td>
+                <td><label class="switch"><input type="checkbox" name="enabled" {% if p.enabled %}checked{% endif %}><span></span></label></td>
+                <td>
+                    <input type="hidden" name="api_key" value="{{ p.api_key or '' }}">
+                    <input type="hidden" name="extra_config" value="{{ p.extra_config or '' }}">
+                    <input type="hidden" name="note" value="{{ p.note or '' }}">
+                    <button type="submit" class="btn btn-small btn-primary">保存</button>
+                    <button type="button" class="btn btn-small" onclick="document.getElementById('del-tts-{{ p.id }}').submit()">删除</button>
+                </td>
+            </form>
+            <form id="del-tts-{{ p.id }}" method="post" action="/cyw800/tts-providers/{{ p.id }}/delete" style="display:none"></form>
+        </tr>
+        <tr>
+            <td colspan="7" style="padding-top:0">
+                <details>
+                    <summary class="muted" style="cursor:pointer">展开完整字段</summary>
+                    <form method="post" action="/cyw800/tts-providers/{{ p.id }}" style="margin-top:8px; padding:10px; background:var(--gray-1); border-radius:6px">
+                        <input type="hidden" name="name" value="{{ p.name }}">
+                        <input type="hidden" name="provider_kind" value="{{ p.provider_kind }}">
+                        <input type="hidden" name="base_url" value="{{ p.base_url or '' }}">
+                        <input type="hidden" name="model_name" value="{{ p.model_name or '' }}">
+                        <input type="hidden" name="priority" value="{{ p.priority }}">
+                        <input type="hidden" name="enabled" value="{{ 'on' if p.enabled else 'off' }}">
+                        <label style="display:block">API Key / AppKey <input name="api_key" value="{{ p.api_key or '' }}" style="width:100%"></label>
+                        <label style="display:block">extra_config (JSON) <textarea name="extra_config" rows="3" style="width:100%; font-family:ui-monospace,monospace; font-size:12px" placeholder='edge: {"voice":"zh-CN-XiaoxiaoNeural","rate":"+0%","volume":"+0%"}&#10;aliyun: {"app_key":"xxx","token":"yyy","voice":"xiaoyun","sample_rate":16000,"format":"wav"}&#10;openai: {"voice":"alloy","format":"mp3"}'>{{ p.extra_config or '' }}</textarea></label>
+                        <label style="display:block">备注 <input name="note" value="{{ p.note or '' }}" style="width:100%"></label>
+                        <button type="submit" class="btn btn-small btn-primary">保存完整字段</button>
+                    </form>
+                </details>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+
+<h2>添加新 TTS Provider</h2>
+<form method="post" action="/cyw800/tts-providers/new" style="background:#fff; padding:20px; border:1px solid var(--gray-2); border-radius:8px; max-width:800px">
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px">
+        <label>名称 <input name="name" required placeholder="edge 默认 / 阿里云 / OpenAI"></label>
+        <label>类型
+            <select name="provider_kind">
+                <option value="edge_tts">edge_tts（免费、免 Key）</option>
+                <option value="openai_tts">openai_tts</option>
+                <option value="aliyun_tts">aliyun_tts</option>
+            </select>
+        </label>
+        <label>Base URL <input name="base_url" placeholder="https://api.openai.com/v1"></label>
+        <label>API Key <input name="api_key" placeholder="AppKey / Bearer"></label>
+        <label>Voice / 模型名 <input name="model_name" placeholder="zh-CN-XiaoxiaoNeural / tts-1 / xiaoyun"></label>
+        <label>优先级 <input type="number" name="priority" value="100"></label>
+        <label style="grid-column:span 2">extra_config (JSON) <textarea name="extra_config" rows="3" style="width:100%; font-family:ui-monospace,monospace; font-size:12px" placeholder='见上方表格里的说明'></textarea></label>
+        <label style="grid-column:span 2">备注 <input name="note"></label>
+        <label style="grid-column:span 2"><label class="switch"><input type="checkbox" name="enabled" checked><span></span></label> 启用</label>
+    </div>
+    <button type="submit" class="btn btn-primary" style="margin-top:12px">添加</button>
+</form>
+
+<h2 style="margin-top:32px">推荐</h2>
+<ul class="muted">
+    <li><strong>edge-tts</strong>：微软 Edge 浏览器内置 TTS，免费免 Key，中文 <code>zh-CN-XiaoxiaoNeural</code>、<code>zh-CN-YunxiNeural</code>（男声）等几十种音色</li>
+    <li><strong>阿里云语音合成</strong>：商用稳定，需 AppKey + Token，音色 <code>xiaoyun / xiaogang / ruoxi</code></li>
+    <li><strong>OpenAI TTS</strong>：<code>tts-1</code> / <code>tts-1-hd</code>，音色 <code>alloy/echo/fable/onyx/nova/shimmer</code>，需要境外 + Key</li>
+</ul>
+
+<script>
+(function () {
+    const btn = document.getElementById("btn-sync-tts");
+    const banner = document.getElementById("sync-banner-tts");
+    if (!btn) return;
+    function showBanner(kind, text) {
+        banner.className = "alert alert-" + kind;
+        banner.textContent = text;
+        banner.style.display = "block";
+    }
+    btn.addEventListener("click", async function () {
+        if (!confirm("确认把当前已启用的 TTS provider Voice/模型同步到 TTS 定价？\n\n- 已存在（按 TTS+voice 唯一）会保留原价格\n- 新增默认 0/0 元、未启用")) return;
+        btn.disabled = true; const old = btn.textContent; btn.textContent = "同步中…";
+        try {
+            const resp = await fetch("/cyw800/pricing/sync", {
+                method: "POST", headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({source: "manual", type: "tts"})
+            });
+            const j = await resp.json();
+            if (!resp.ok || !j.ok) throw new Error(j.detail || ("HTTP " + resp.status));
+            const s = (j.summary || {}).tts || {};
+            const added = s.added || [], skipped = s.skipped || [];
+            const msg = "✅ TTS 同步完成：新增 " + added.length + " 个（已存在跳过 " + skipped.length + " 个）"
+                + (added.length ? "\n新增：" + added.join("、") : "");
+            alert(msg);
+            showBanner("success", msg.replace(/\n/g, " · "));
+        } catch (e) {
+            showBanner("danger", "❌ 同步失败：" + e.message);
+        } finally {
+            btn.disabled = false; btn.textContent = old;
+        }
+    });
+})();
+</script>
+{% endblock %}

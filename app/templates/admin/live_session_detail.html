@@ -1,0 +1,67 @@
+{% extends "admin/base.html" %}
+{% block title %}直播会话详情 #{{ sess.id }}{% endblock %}
+{% block page_title %}直播会话详情{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>直播会话 #{{ sess.id }}</h1>
+        <div class="desc">
+            <a href="/cyw800/live">← 返回直播助手</a>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="stats-grid" style="margin-bottom:0;">
+        <div class="stat-card">
+            <div class="stat-label">客户</div>
+            <div class="stat-value" style="font-size:18px;">{{ sess.customer_phone }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">直播间</div>
+            <div class="stat-value" style="font-size:14px; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                {% if sess.live_url %}<a href="{{ sess.live_url }}" target="_blank">{{ sess.live_url }}</a>{% else %}—{% endif %}
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">弹幕 / 回复</div>
+            <div class="stat-value">{{ sess.barrage_count }} / {{ sess.reply_count }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">扣费合计</div>
+            <div class="stat-value">¥ {{ "%.2f"|format(sess.total_amount_cents / 100) }}</div>
+            <div class="stat-sub">tokens {{ sess.total_prompt_tokens + sess.total_completion_tokens }}</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">时间</div>
+            <div class="stat-sub">{{ sess.started_at|localtime("%m-%d %H:%M") }} → {{ sess.closed_at|localtime("%m-%d %H:%M") if sess.closed_at else '进行中' }}</div>
+        </div>
+    </div>
+</div>
+
+<h2 style="font-size:16px; margin:0 0 12px;">对话记录（{{ msgs|length }}）</h2>
+<div class="live-panel">
+    <div class="live-panel-body">
+        {% for m in msgs|reverse %}
+        <div class="live-item {{ 'gift-row' if m.msg_type == 'gift' else ('follow-row' if m.msg_type == 'follow' else '') }}">
+            <div class="when">{{ m.created_at|localtime('%H:%M:%S') }}</div>
+            <div class="who">
+                {% if m.msg_type == 'gift' %}{{ m.user_nick or '匿名' }} <span class="badge-mini badge-gift">礼物</span>
+                {% elif m.msg_type == 'follow' %}{{ m.user_nick or '匿名' }} <span class="badge-mini badge-follow">关注</span>
+                {% elif m.direction == 'in' %}{{ m.user_nick or '匿名' }}
+                {% else %}🤖 AI{% endif %}
+                {% if m.amount_cents %}<span class="muted" style="font-weight:400;">· ¥{{ "%.4f"|format(m.amount_cents / 100) }}</span>{% endif %}
+            </div>
+            <div class="what">{{ m.content }}</div>
+            {% if m.error %}
+            <div class="what" style="color:var(--danger); font-size:12px;">
+                {% if 'skipped_device_offline' in m.error %}⏸ 设备离线，未回复
+                {% elif 'tts_device_offline' in m.error %}⚠ 设备离线，语音未播出
+                {% else %}⚠ {{ m.error }}{% endif %}
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

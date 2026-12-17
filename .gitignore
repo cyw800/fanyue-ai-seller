@@ -1,0 +1,79 @@
+# ===== 凡越AI直播卖货机器人 · .gitignore =====
+# 原则：只提交「代码与配置模板」，绝不提交「密钥、数据库、备份、产物」
+
+# --- 密钥与本地配置 ---
+.env
+.env.*
+!.env.example
+secrets/
+**/secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+.netrc
+.pgpass
+.htpasswd
+
+# --- 数据库（含 SQLite 运行时文件）---
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+
+# --- 备份与历史副本 ---
+app.bak/
+*.bak
+*.bak[0-9]*
+*.bak.*
+*.bak_*
+*.orig
+*.save
+*.rej
+*.pre509
+
+# --- 固件 bin（体积大，按部署文档自行放入 app/firmware/）---
+app/firmware/*.bin
+app/firmware/wheels/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+venv/
+.venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- Node ---
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# --- 日志与运行时产物 ---
+*.log
+*.log.[0-9]*
+logs/
+*.pid
+*.sock
+tmp/
+temp/
+
+# --- 采集端本机凭据（token / cookie / node 路径因人而异）---
+client_capture/client_config.local.json
+
+# --- 编辑器与系统 ---
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini

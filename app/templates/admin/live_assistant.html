@@ -1,0 +1,162 @@
+{% extends "admin/base.html" %}
+{% block title %}直播助手{% endblock %}
+{% block page_title %}直播助手{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>直播助手</h1>
+        <div class="desc">管理直播间地址，实时查看弹幕、礼物、关注与 AI 回复</div>
+    </div>
+    {% if selected %}
+    <div class="chip-row">
+        {% if selected.live_mode == 'auto' %}
+            <span class="tag tag-active">采集运行中</span>
+        {% else %}
+            <span class="tag tag-frozen">采集未开启</span>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+{% if request.query_params.get('ok') == 'url' %}
+<div class="alert alert-success">✓ 直播间地址已保存</div>
+{% elif request.query_params.get('error') == 'bad_url' %}
+<div class="alert alert-error">无法从地址解析出直播间 ID，请填完整抖音直播 URL（如 https://live.douyin.com/123456789）</div>
+{% endif %}
+
+<!-- 设备选择 + 直播间地址 -->
+<div class="card">
+    <form method="get" action="/cyw800/live" class="inline-form" style="margin-bottom:14px; display:flex; gap:10px; align-items:end; flex-wrap:wrap;">
+        <label style="margin-bottom:0; min-width:260px;">选择设备
+            <select name="device_id" onchange="this.form.submit()">
+                {% for d in devices %}
+                <option value="{{ d.id }}" {% if selected and selected.id == d.id %}selected{% endif %}>
+                    #{{ d.id }} {% if d.customer %}（{{ d.customer.phone }}）{% else %}（未绑定）{% endif %}
+                </option>
+                {% endfor %}
+            </select>
+        </label>
+    </form>
+
+    {% if selected %}
+    <form method="post" action="/cyw800/live/save-url" style="display:flex; gap:10px; align-items:end; flex-wrap:wrap;">
+        <input type="hidden" name="device_id" value="{{ selected.id }}">
+        <label style="margin-bottom:0; flex:1; min-width:320px;">直播间地址（抖音直播 URL 或纯数字 ID）
+            <input type="text" name="live_url" value="{{ selected.live_url or '' }}"
+                   placeholder="https://live.douyin.com/123456789">
+        </label>
+        <button type="submit" class="btn btn-primary">确认保存直播间地址</button>
+    </form>
+    {% if selected.live_room_id %}
+    <div class="hint" style="margin-top:8px;">当前直播间 ID：<code>{{ selected.live_room_id }}</code>
+        · 每保存一次地址即生成一次新的直播会话记录</div>
+    {% endif %}
+    {% endif %}
+</div>
+
+<!-- 三栏实时流 -->
+<div class="live-grid">
+    <!-- 弹幕 + AI 回复 -->
+    <div class="live-col">
+        <div class="live-panel">
+            <div class="live-panel-head">
+                <b>💬 粉丝弹幕（{{ barrages|length }}）</b>
+                <span class="hint">AI 回复直接显示在对应对话下方</span>
+            </div>
+            <div class="live-panel-body">
+                {% for b in barrages %}
+                <div class="live-item">
+                    <div class="when">{{ b.created_at|localtime("%H:%M:%S") }}</div>
+                    <div class="who">{{ b.nick }}</div>
+                    <div class="what">{{ b.content }}</div>
+                    {% for r in b.replies %}
+                    <div class="ai-reply">
+                        <span class="ai-tag">🤖 AI</span>{{ r.content }}
+                        {% if b.amount_cents %}<span class="muted">（¥ {{ "%.2f"|format(b.amount_cents / 100) }}）</span>{% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="live-item muted center">暂无弹幕{% if selected and selected.live_mode != 'auto' %}（采集未开启）{% endif %}</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- 礼物 -->
+    <div class="live-col">
+        <div class="live-panel">
+            <div class="live-panel-head"><b>🎁 礼物（{{ gifts|length }}）</b></div>
+            <div class="live-panel-body">
+                {% for g in gifts %}
+                <div class="live-item gift-row">
+                    <div class="when">{{ g.created_at|localtime("%H:%M:%S") }}</div>
+                    <div class="who">{{ g.nick }} <span class="badge-mini badge-gift">礼物</span></div>
+                    <div class="what">{{ g.content }}</div>
+                </div>
+                {% else %}
+                <div class="live-item muted center">暂无礼物</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- 关注 -->
+    <div class="live-col">
+        <div class="live-panel">
+            <div class="live-panel-head"><b>❤️ 关注（{{ follows|length }}）</b></div>
+            <div class="live-panel-body">
+                {% for f in follows %}
+                <div class="live-item follow-row">
+                    <div class="when">{{ f.created_at|localtime("%H:%M:%S") }}</div>
+                    <div class="who">{{ f.nick }} <span class="badge-mini badge-follow">新关注</span></div>
+                </div>
+                {% else %}
+                <div class="live-item muted center">暂无新关注</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 历史直播会话 -->
+<div class="card" style="margin-top:22px;">
+    <h2 class="card-title">历史直播会话</h2>
+    <div class="table-wrap" style="margin-bottom:0; box-shadow:none;">
+    <table class="table">
+        <thead>
+            <tr>
+                <th>直播间地址</th>
+                <th>客户手机号</th>
+                <th>开始时间</th>
+                <th>结束时间</th>
+                <th>弹幕/回复</th>
+                <th>扣费</th>
+                <th>详情</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for h in history_rows %}
+            <tr>
+                <td style="max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                    {% if h.live_url != '—' %}
+                        <a href="{{ h.live_url }}" target="_blank">{{ h.live_url }}</a>
+                    {% else %}
+                        <span class="muted">—</span>
+                    {% endif %}
+                </td>
+                <td>{{ h.phone }}</td>
+                <td class="muted">{{ h.started_at|localtime("%m-%d %H:%M") }}</td>
+                <td class="muted">{{ h.closed_at|localtime("%m-%d %H:%M") if h.closed_at else '—' }}</td>
+                <td>{{ h.barrage_count }} / {{ h.reply_count }}</td>
+                <td class="money">¥ {{ "%.2f"|format(h.total_amount_cents / 100) }}</td>
+                <td><a href="/cyw800/live/sessions/{{ h.id }}" class="btn btn-sm">查看消息</a></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="muted center">暂无历史直播会话</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</div>
+{% endblock %}

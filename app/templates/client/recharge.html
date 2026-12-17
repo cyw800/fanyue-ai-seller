@@ -1,0 +1,49 @@
+{% extends "client/base.html" %}
+{% block title %}充值{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>💰 充值</h1>
+    <p class="muted">为账户余额充值，用于设备直播与算力消耗。</p>
+  </div>
+</div>
+<div class="balance-card">
+    <div class="balance-label">当前余额</div>
+    <div class="balance-value">¥ {{ "%.2f"|format(customer.balance_cents / 100) }}</div>
+</div>
+
+<div class="card">
+    <h2>选择充值金额</h2>
+    <form method="post">
+        <label>金额（元）
+            <input type="number" name="amount_yuan" min="1" max="10000" step="1" value="100" required>
+        </label>
+        <button type="submit" class="btn btn-primary btn-block">立即支付</button>
+    </form>
+    <p class="hint">演示环境支付即时生效。生产环境接入微信支付后，会跳转微信收银台。</p>
+</div>
+
+<h2>最近充值记录</h2>
+<table class="table">
+    <thead>
+        <tr>
+            <th>订单 ID</th>
+            <th>金额</th>
+            <th>状态</th>
+            <th>支付时间</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for r in recharges %}
+        <tr>
+            <td><code>{{ r.order_id }}</code></td>
+            <td class="money">¥ {{ "%.2f"|format(r.amount_cents / 100) }}</td>
+            <td><span class="tag tag-{{ r.pay_status }}">{{ r.pay_status }}</span></td>
+            <td class="muted">{{ r.paid_at.strftime("%m-%d %H:%M") if r.paid_at else '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="muted center">暂无记录</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

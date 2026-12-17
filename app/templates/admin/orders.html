@@ -1,0 +1,35 @@
+{% extends "admin/base.html" %}
+{% block title %}LLM 订单{% endblock %}
+{% block content %}
+<h1>LLM 推理订单</h1>
+<table class="table">
+    <thead>
+        <tr>
+            <th>订单 ID</th>
+            <th>设备</th>
+            <th>客户</th>
+            <th>模型</th>
+            <th>Tokens</th>
+            <th>扣款</th>
+            <th>状态</th>
+            <th>时间</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for o in orders %}
+        <tr>
+            <td><code>{{ o.order_id[:20] }}…</code></td>
+            <td>#{{ o.device_id }}</td>
+            <td>#{{ o.customer_id }}</td>
+            <td>{{ o.model_name }}</td>
+            <td>{{ o.total_tokens }} <span class="muted">({{ o.prompt_tokens }}+{{ o.completion_tokens }})</span></td>
+            <td class="money">¥ {{ "%.2f"|format(o.amount_cents / 100) }}</td>
+            <td><span class="tag tag-{{ o.status }}">{{ o.status }}</span></td>
+            <td class="muted">{{ o.created_at|localtime("%m-%d %H:%M:%S") }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="muted center">暂无订单</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

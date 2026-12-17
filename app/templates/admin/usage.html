@@ -1,0 +1,59 @@
+{% extends "admin/base.html" %}
+{% block title %}消费统计{% endblock %}
+{% block page_title %}消费统计{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>消费统计</h1>
+        <div class="desc">每个客户每天的扣费总和（明细不展示单次调用）</div>
+    </div>
+    <div class="chip-row">
+        <a href="/cyw800/usage?days=1" class="chip {{ 'active' if days == 1 else '' }}">今日</a>
+        <a href="/cyw800/usage?days=7" class="chip {{ 'active' if days == 7 else '' }}">近 7 天</a>
+        <a href="/cyw800/usage?days=30" class="chip {{ 'active' if days == 30 else '' }}">近 30 天</a>
+    </div>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-label">总扣费</div>
+        <div class="stat-value">¥ {{ "%.2f"|format(total_amount_cents / 100) }}</div>
+        <div class="stat-sub">最近 {{ days }} 天</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">总 Token</div>
+        <div class="stat-value">{{ "{:,}".format(total_tokens) }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">调用次数</div>
+        <div class="stat-value">{{ "{:,}".format(total_cnt) }}</div>
+    </div>
+</div>
+
+<div class="table-wrap">
+<table class="table">
+    <thead>
+        <tr>
+            <th>日期</th>
+            <th>客户手机号</th>
+            <th>调用次数</th>
+            <th>Token 用量</th>
+            <th>扣费合计</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for r in daily_rows %}
+        <tr>
+            <td>{{ r.day }}</td>
+            <td>{{ r.phone }}</td>
+            <td>{{ r.cnt }}</td>
+            <td>{{ "{:,}".format(r.tokens) }}</td>
+            <td class="money">¥ {{ "%.4f"|format(r.amount_cents / 100) }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="muted center">所选时间段内暂无消费记录</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+{% endblock %}

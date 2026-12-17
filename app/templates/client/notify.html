@@ -1,0 +1,105 @@
+{% extends "client/base.html" %}
+{% block title %}微信提醒 · 凡越{% endblock %}
+{% block content %}
+<div class="page-head" style="flex-wrap:wrap">
+  <div>
+    <h1>🔔 微信提醒</h1>
+    <p class="muted">设备开播、绑定、推流异常、余额不足时，通过 <b>pushplus</b> 推送到你的微信。</p>
+  </div>
+</div>
+
+<!-- 使用方法 -->
+<div class="card" style="margin-top:16px;padding:14px 18px;background:linear-gradient(135deg,#f0f7ff,#fff)">
+  <div style="font-size:13px;color:#374151;line-height:1.8">
+    <b>怎么开通？</b> ① 打开 <a href="https://www.pushplus.plus" target="_blank" rel="noopener" style="color:#1989fa">pushplus.plus</a>，用微信扫码登录 → ② 复制「一对一推送」的 token 粘贴到下方 → ③ 保存后点「发送测试」，微信收到消息即成功。
+  </div>
+</div>
+
+<!-- token -->
+<div class="card" style="margin-top:14px;padding:16px 18px">
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+    <label style="font-size:13px;font-weight:600;color:#1f2937;white-space:nowrap">pushplus token</label>
+    <input id="nt-token" type="text" placeholder="粘贴你的 pushplus token（可在 pushplus.plus 官网查看）"
+           value="{{ token }}"
+           style="flex:1;min-width:200px;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;font-family:inherit">
+    <button class="btn btn-primary" onclick="saveNotify()" style="white-space:nowrap">💾 保存</button>
+    <button class="btn btn-ghost" onclick="testNotify()" style="white-space:nowrap" {% if not has_token %}disabled title="请先保存 token"{% endif %}>📨 发送测试</button>
+  </div>
+  <div id="nt-status" style="font-size:13px;margin-top:8px;min-height:18px"></div>
+</div>
+
+<!-- 事件开关 -->
+<div class="card" style="margin-top:14px;padding:16px 18px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+    <b>提醒事件</b>
+    <span style="font-size:12px;color:var(--text-2,#6b7280)">不勾选 = 该事件不发微信</span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px">
+    {% for ev in events %}
+    <label class="nt-event" data-key="{{ ev.key }}"
+           style="display:flex;gap:12px;align-items:flex-start;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;background:#fff;transition:all .15s;box-shadow:0 2px 8px rgba(31,41,55,.04)">
+      <input type="checkbox" class="nt-chk" data-key="{{ ev.key }}" {% if ev.on %}checked{% endif %}
+             style="width:17px;height:17px;margin-top:2px;accent-color:#1989fa">
+      <div style="min-width:0">
+        <div style="font-weight:700;font-size:14px;color:#1f2937">{{ ev.name }}</div>
+        <div style="font-size:12px;color:#6b7280;margin-top:3px;line-height:1.6">{{ ev.desc }}</div>
+      </div>
+    </label>
+    {% endfor %}
+  </div>
+  <div style="margin-top:14px;text-align:right">
+    <button class="btn btn-primary" onclick="saveNotify()">保存设置</button>
+  </div>
+</div>
+
+<script>
+function flash(msg, ok) {
+  var s = document.getElementById('nt-status');
+  s.textContent = msg;
+  s.style.color = ok ? '#10b981' : '#ef4444';
+  setTimeout(function(){ s.textContent = ''; }, 3000);
+}
+function collectEvents() {
+  var arr = [];
+  document.querySelectorAll('.nt-chk:checked').forEach(function(c){ arr.push(c.dataset.key); });
+  return arr;
+}
+function saveNotify() {
+  var token = document.getElementById('nt-token').value.trim();
+  var fd = {
+    token: token,
+    events: collectEvents()
+  };
+  fetch('/client/notify/save', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(fd)
+  })
+    .then(function(r){ return r.json().then(function(j){ return {st: r.status, j: j}; }); })
+    .then(function(x){
+      if (x.st === 200 && x.j.ok) {
+        flash('已保存。勾选了 ' + x.j.events.length + ' 个事件' + (token ? '，token 已更新' : '，token 已清空'), true);
+        document.querySelector('button[onclick="testNotify()"]').disabled = !token;
+      } else {
+        flash(x.j.error || '保存失败', false);
+      }
+    })
+    .catch(function(){ flash('网络错误，请重试', false); });
+}
+function testNotify() {
+  var btn = document.querySelector('button[onclick="testNotify()"]');
+  btn.disabled = true;
+  fetch('/client/notify/test', {method: 'POST'})
+    .then(function(r){ return r.json().then(function(j){ return {st: r.status, j: j}; }); })
+    .then(function(x){
+      if (x.st === 200 && x.j.ok) {
+        flash('已发送！请查看微信是否收到「测试消息」', true);
+      } else {
+        flash(x.j.error || '测试失败', false);
+      }
+    })
+    .catch(function(){ flash('网络错误，请重试', false); })
+    .finally(function(){ btn.disabled = false; });
+}
+</script>
+{% endblock %}

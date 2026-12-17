@@ -1,0 +1,177 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ c.nickname or c.phone }} · 客户详情{% endblock %}
+{% block page_title %}客户详情{% endblock %}
+
+{% block head %}
+<style>
+  .kv { width:100%; border-collapse:collapse; }
+  .kv th { width:150px; text-align:left; padding:10px 16px; color:var(--ink-3);
+           font-weight:500; font-size:13px; border-bottom:1px solid var(--line); }
+  .kv td { padding:10px 16px; border-bottom:1px solid var(--line); font-size:13.5px; }
+  .kv tr:last-child th, .kv tr:last-child td { border-bottom:0; }
+  .code { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12.5px;
+          background:#f1f5f9; padding:2px 6px; border-radius:4px; }
+  .act { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
+  .act .fld { margin:0; }
+  .act input { max-width:170px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="margin-bottom:14px">
+  <a href="/agent/customers" class="btn btn-ghost btn-sm">← 返回客户列表</a>
+</div>
+
+{% if request.query_params.get('ok') %}<div class="alert alert-success">{{ request.query_params.get('ok') }}</div>{% endif %}
+{% if request.query_params.get('err') %}<div class="alert alert-error">{{ request.query_params.get('err') }}</div>{% endif %}
+
+<div class="card">
+  <div class="card-title">客户信息</div>
+  <table class="kv">
+    <tr><th>ID</th><td>{{ c.id }}</td></tr>
+    <tr><th>手机号</th><td><b>{{ c.phone }}</b></td></tr>
+    <tr><th>昵称</th><td>{{ c.nickname or '—' }}</td></tr>
+    <tr><th>余额</th><td>¥{{ '%.2f'|format((c.balance_cents or 0) / 100) }}</td></tr>
+    <tr>
+      <th>算力状态</th>
+      <td>
+        {% if compute and compute.active %}
+          <span class="tag tag-active">有效</span>
+          <span class="code">{{ compute.expires_at.strftime('%Y-%m-%d %H:%M') if compute.expires_at else '—' }}</span>
+          （剩余 {{ compute.days_left }} 天）
+        {% else %}
+          <span class="tag tag-offline">无有效算力</span>
+          {% if compute and compute.expires_at %}
+            <span style="color:var(--ink-3); font-size:12.5px">
+              已于 {{ compute.expires_at.strftime('%Y-%m-%d %H:%M') }} 到期
+            </span>
+          {% else %}
+            <span style="color:var(--ink-3); font-size:12.5px">从未激活算力码</span>
+          {% endif %}
+        {% endif %}
+      </td>
+    </tr>
+    <tr>
+      <th>账号状态</th>
+      <td>
+        {% if c.is_active %}<span class="tag tag-active">正常</span>
+        {% else %}<span class="tag tag-offline">停用</span>{% endif %}
+      </td>
+    </tr>
+    <tr><th>注册时间</th><td>{{ c.created_at.strftime('%Y-%m-%d %H:%M') if c.created_at else '—' }}</td></tr>
+    <tr><th>最近登录</th><td>{{ c.last_login_at.strftime('%Y-%m-%d %H:%M') if c.last_login_at else '从未登录' }}</td></tr>
+  </table>
+</div>
+
+{% if 'recharges' in agent_perms.modules %}
+<div class="card">
+  <div class="card-title">给该客户加余额</div>
+  <div style="font-size:13px; color:var(--ink-3); margin-bottom:10px">
+    手动加钱会记入客户钱包流水（备注会标为「代理充值」），客户在自己后台能看到。
+  </div>
+  <form class="act" method="post" action="/agent/customers/{{ c.id }}/recharge">
+    <label class="fld">金额（元）
+      <input type="number" name="amount_yuan" min="0.01" step="0.01" required placeholder="例如 100">
+    </label>
+    <label class="fld">备注
+      <input type="text" name="note" maxlength="100" placeholder="选填，如：线下收款">
+    </label>
+    <button class="btn btn-primary btn-sm" type="submit"
+            onclick="return confirm('确认给该客户加余额？')">确认加款</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-title">名下设备（{{ devices|length }}）</div>
+  {% if devices %}
+  <div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr><th>device_id</th><th>MAC</th><th>型号</th><th>固件版本</th>
+          <th>状态</th><th>直播间</th><th>最近在线</th><th>绑定时间</th></tr>
+    </thead>
+    <tbody>
+      {% for d in devices %}
+      <tr>
+        <td><span class="code">{{ d.device_id }}</span></td>
+        <td>{{ d.mac or '—' }}</td>
+        <td>{{ d.hardware_model or '—' }}</td>
+        <td>{{ d.firmware_version or '—' }}</td>
+        <td>
+          {% if d.status == 'bound' %}<span class="tag tag-active">已绑定</span>
+          {% elif d.status == 'frozen' %}<span class="tag tag-frozen">已停用</span>
+          {% elif d.status == 'active' %}<span class="tag tag-pending">待绑定</span>
+          {% else %}<span class="tag">{{ d.status or '—' }}</span>{% endif %}
+        </td>
+        <td>
+          {% if d.live_mode == 'auto' %}<span class="tag tag-success">直播中</span>
+          {% else %}<span style="color:var(--ink-3); font-size:12.5px">未开播</span>{% endif %}
+        </td>
+        <td style="color:var(--ink-3); font-size:12.5px">
+          {{ d.last_seen_at.strftime('%m-%d %H:%M') if d.last_seen_at else '—' }}
+        </td>
+        <td style="color:var(--ink-3); font-size:12.5px">
+          {{ d.bound_at.strftime('%Y-%m-%d %H:%M') if d.bound_at else '未绑定' }}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div style="padding:24px; text-align:center; color:var(--ink-3); font-size:13.5px">
+    该客户还没有绑定设备。
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-title">充值订单（近 30 条）</div>
+  {% if orders %}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>订单号</th><th>金额</th><th>支付方式</th><th>状态</th><th>支付时间</th><th>创建时间</th></tr></thead>
+    <tbody>
+      {% for o in orders %}
+      <tr>
+        <td><span class="code">{{ o.order_id }}</span></td>
+        <td>¥{{ '%.2f'|format((o.amount_cents or 0) / 100) }}</td>
+        <td>{{ o.pay_method or '—' }}</td>
+        <td>
+          {% if o.pay_status == 'paid' %}<span class="tag tag-paid">已支付</span>
+          {% elif o.pay_status == 'pending' %}<span class="tag tag-pending">待支付</span>
+          {% elif o.pay_status == 'refunded' %}<span class="tag tag-refunded">已退款</span>
+          {% else %}<span class="tag tag-closed">{{ o.pay_status or '—' }}</span>{% endif %}
+        </td>
+        <td style="color:var(--ink-3); font-size:12.5px">
+          {{ o.paid_at.strftime('%Y-%m-%d %H:%M') if o.paid_at else '—' }}
+        </td>
+        <td style="color:var(--ink-3); font-size:12.5px">
+          {{ o.created_at.strftime('%Y-%m-%d %H:%M') if o.created_at else '—' }}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div style="padding:24px; text-align:center; color:var(--ink-3); font-size:13.5px">
+    该客户还没有充值订单。
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-title">账号操作</div>
+  <form method="post" action="/agent/customers/{{ c.id }}/toggle-active">
+    <button class="btn {{ 'btn-ghost' if c.is_active else 'btn-primary' }} btn-sm" type="submit"
+            onclick="return confirm('{{ '停用后该客户将无法登录和开播，确定停用？' if c.is_active else '确定恢复该客户账号？' }}')">
+      {{ '停用该客户账号' if c.is_active else '恢复该客户账号' }}
+    </button>
+    <span style="color:var(--ink-3); font-size:12.5px; margin-left:8px">
+      {{ '停用后客户无法登录，设备也会停播。' if c.is_active else '当前账号是停用状态。' }}
+    </span>
+  </form>
+</div>
+{% endblock %}

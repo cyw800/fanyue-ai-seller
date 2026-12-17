@@ -1,0 +1,232 @@
+{% extends "admin/base.html" %}
+{% block title %}更新日志{% endblock %}
+{% block page_title %}更新日志 · 系统迭代记录{% endblock %}
+
+{% block content %}
+<style>
+.cl-wrap { max-width: 1280px; margin: 0 auto; }
+.cl-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 20px;
+}
+.cl-head h2 { margin: 0; font-size: 22px; }
+.cl-head .cl-sub { color: #94a3b8; font-size: 13px; margin-top: 4px; }
+
+.cl-card {
+  background: #1e293b; border: 1px solid #334155; border-radius: 12px;
+  padding: 18px 22px; margin-bottom: 14px; position: relative;
+}
+.cl-card.draft { opacity: 0.6; }
+.cl-card .cl-meta {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 8px;
+  color: #94a3b8; font-size: 12px;
+}
+.cl-card .cl-version {
+  background: #0ea5e9; color: #fff; padding: 2px 8px; border-radius: 4px;
+  font-weight: 600; font-size: 12px;
+}
+.cl-card .cl-cat-release { background: #10b981; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 11px; }
+.cl-card .cl-cat-fix { background: #f59e0b; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 11px; }
+.cl-card .cl-cat-breaking { background: #ef4444; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 11px; }
+.cl-card .cl-pin { background: #fbbf24; color: #1f2937; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+.cl-card .cl-draft-tag { background: #64748b; color: #fff; padding: 2px 6px; border-radius: 4px; font-size: 11px; }
+.cl-card h3 { margin: 0 0 10px 0; color: #f1f5f9; font-size: 16px; }
+.cl-card .cl-content {
+  color: #cbd5e1; font-size: 14px; line-height: 1.7;
+}
+.cl-card .cl-content h1, .cl-card .cl-content h2, .cl-card .cl-content h3 {
+  color: #f1f5f9; margin: 16px 0 8px 0; font-size: 15px;
+}
+.cl-card .cl-content p { margin: 0 0 10px 0; }
+.cl-card .cl-content ul { padding-left: 22px; margin: 6px 0 12px 0; }
+.cl-card .cl-content li { margin-bottom: 4px; }
+.cl-card .cl-content blockquote {
+  border-left: 3px solid #64748b; padding-left: 12px; color: #94a3b8; margin: 8px 0;
+}
+.cl-card .cl-content pre {
+  background: #0f172a; padding: 10px 14px; border-radius: 6px; overflow-x: auto; font-size: 12px;
+}
+.cl-card .cl-content code {
+  background: #0f172a; padding: 1px 5px; border-radius: 3px; font-size: 12px; color: #e2e8f0;
+}
+
+.cl-card .cl-actions {
+  display: flex; gap: 8px; margin-top: 12px;
+  padding-top: 10px; border-top: 1px dashed #334155;
+}
+.cl-card .cl-actions button, .cl-card .cl-actions a {
+  background: #334155; color: #e2e8f0; border: none;
+  padding: 5px 12px; border-radius: 6px; cursor: pointer; font-size: 12px;
+  text-decoration: none;
+}
+.cl-card .cl-actions button:hover, .cl-card .cl-actions a:hover { background: #475569; }
+.cl-card .cl-actions .cl-del { background: #7f1d1d; }
+.cl-card .cl-actions .cl-del:hover { background: #b91c1c; }
+.cl-card .cl-actions .cl-pin-btn.is-pinned { background: #fbbf24; color: #1f2937; }
+
+.cl-form-card {
+  background: #1e293b; border: 1px solid #334155; border-radius: 12px;
+  padding: 22px; margin-bottom: 24px;
+}
+.cl-form-card h3 { margin: 0 0 16px 0; color: #f1f5f9; font-size: 16px; }
+.cl-form-card label { display: block; color: #94a3b8; font-size: 12px; margin-bottom: 6px; }
+.cl-form-card input, .cl-form-card select, .cl-form-card textarea {
+  background: #0f172a; border: 1px solid #334155; color: #e2e8f0;
+  padding: 8px 12px; border-radius: 6px; width: 100%; box-sizing: border-box;
+  font-size: 14px; margin-bottom: 14px;
+}
+.cl-form-card textarea { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; min-height: 180px; }
+.cl-form-card .cl-form-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+.cl-form-card .cl-form-row.cols-2 { grid-template-columns: 1fr 1fr; }
+.cl-form-card .cl-checks { display: flex; gap: 16px; align-items: center; margin-bottom: 14px; }
+.cl-form-card .cl-checks label { display: flex; align-items: center; gap: 6px; margin: 0; color: #e2e8f0; font-size: 13px; }
+.cl-form-card button.cl-submit {
+  background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+  color: #fff; border: none; padding: 10px 24px; border-radius: 8px;
+  cursor: pointer; font-size: 14px; font-weight: 600;
+}
+.cl-form-card button.cl-submit:hover { filter: brightness(1.1); }
+.cl-form-card .cl-md-hint { color: #64748b; font-size: 12px; margin-top: -10px; margin-bottom: 14px; }
+.cl-empty {
+  text-align: center; padding: 40px 20px; color: #94a3b8; background: #1e293b;
+  border-radius: 12px; border: 1px dashed #334155;
+}
+</style>
+
+<div class="cl-wrap">
+  <div class="cl-head">
+    <div>
+      <h2>📋 系统更新日志</h2>
+      <div class="cl-sub">内部版本记录（新功能 / 问题修复）。⚠️ 需求28 起：客户侧展示入口已下线，面向客户的通知请用 <a href="/cyw800/announcements">公告管理</a>。</div>
+    </div>
+  </div>
+
+  <!-- 新增表单 -->
+  <div class="cl-form-card">
+    <h3>✚ 新增一条更新</h3>
+    <form method="post" action="/cyw800/changelog/new">
+      <div class="cl-form-row">
+        <div>
+          <label>版本号 *</label>
+          <input type="text" name="version" required placeholder="av21 / v1.2.0">
+        </div>
+        <div>
+          <label>分类</label>
+          <select name="category">
+            <option value="release">新功能</option>
+            <option value="fix">问题修复</option>
+            <option value="breaking">重要变更</option>
+          </select>
+        </div>
+        <div>
+          <label>发布时间（留空=现在）</label>
+          <input type="text" name="released_at" placeholder="2026-08-30 20:30">
+        </div>
+      </div>
+      <div>
+        <label>标题 *</label>
+        <input type="text" name="title" required placeholder="一句话描述这次更新">
+      </div>
+      <div>
+        <label>正文（Markdown） *</label>
+        <textarea name="content" required placeholder="支持 # 标题、- 列表、**加粗**、`代码`、```代码块```、[链接](https://...) 等基础语法"></textarea>
+        <div class="cl-md-hint">支持 # / ## / ### 标题、- 无序列表、**加粗**、*斜体*、`行内代码`、```代码块```、&gt; 引用、--- 水平线、[文字](https://链接)</div>
+      </div>
+      <div class="cl-checks">
+        <label><input type="checkbox" name="is_published" checked> 已发布（不勾=草稿，仅 admin 可见）</label>
+        <label><input type="checkbox" name="is_pinned"> 置顶（永远显示最前）</label>
+      </div>
+      <button type="submit" class="cl-submit">发布更新</button>
+    </form>
+  </div>
+
+  <!-- 历史列表 -->
+  {% if items %}
+    {% for it in items %}
+    <div class="cl-card {% if not it.is_published %}draft{% endif %}">
+      <div class="cl-meta">
+        <span class="cl-version">{{ it.version }}</span>
+        <span class="cl-cat-{{ it.category }}">{{ category_zh.get(it.category, it.category) }}</span>
+        {% if it.is_pinned %}<span class="cl-pin">📌 置顶</span>{% endif %}
+        {% if not it.is_published %}<span class="cl-draft-tag">草稿</span>{% endif %}
+        <span style="margin-left:auto;">{{ it.released_at|localtime("%Y-%m-%d %H:%M") }}</span>
+      </div>
+      <h3>{{ it.title }}</h3>
+      <div class="cl-content">
+        {% set md_html = it.content|markdown %}
+        {{ md_html|safe }}
+      </div>
+      <div class="cl-actions">
+        <a href="#" onclick="toggleEdit({{ it.id }}); return false;">✎ 编辑</a>
+        <button class="cl-pin-btn {% if it.is_pinned %}is-pinned{% endif %}"
+                data-id="{{ it.id }}" onclick="togglePin(this, {{ it.id }})">
+          {% if it.is_pinned %}取消置顶{% else %}📌 置顶{% endif %}
+        </button>
+        <form method="post" action="/cyw800/changelog/{{ it.id }}/delete" style="display:inline;"
+              onsubmit="return confirm('确认删除 v{{ it.version }}：{{ it.title }}？')">
+          <button type="submit" class="cl-del">🗑 删除</button>
+        </form>
+      </div>
+
+      <!-- 折叠的编辑表单 -->
+      <div id="cl-edit-{{ it.id }}" style="display:none; margin-top:16px; padding-top:16px; border-top:1px dashed #334155;">
+        <form method="post" action="/cyw800/changelog/{{ it.id }}">
+          <div class="cl-form-row">
+            <div>
+              <label>版本号</label>
+              <input type="text" name="version" value="{{ it.version }}" required>
+            </div>
+            <div>
+              <label>分类</label>
+              <select name="category">
+                <option value="release" {% if it.category == 'release' %}selected{% endif %}>新功能</option>
+                <option value="fix" {% if it.category == 'fix' %}selected{% endif %}>问题修复</option>
+                <option value="breaking" {% if it.category == 'breaking' %}selected{% endif %}>重要变更</option>
+              </select>
+            </div>
+            <div>
+              <label>发布时间</label>
+              <input type="text" name="released_at" value="{{ it.released_at|localtime('%Y-%m-%d %H:%M') }}">
+            </div>
+          </div>
+          <div>
+            <label>标题</label>
+            <input type="text" name="title" value="{{ it.title }}" required>
+          </div>
+          <div>
+            <label>正文（Markdown）</label>
+            <textarea name="content" required>{{ it.content }}</textarea>
+          </div>
+          <div class="cl-checks">
+            <label><input type="checkbox" name="is_published" {% if it.is_published %}checked{% endif %}> 已发布</label>
+            <label><input type="checkbox" name="is_pinned" {% if it.is_pinned %}checked{% endif %}> 置顶</label>
+          </div>
+          <button type="submit" class="cl-submit">保存修改</button>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+    <div class="cl-empty">📭 暂无更新日志，点上面表单发布第一条吧！</div>
+  {% endif %}
+</div>
+
+<script>
+function toggleEdit(id) {
+  var el = document.getElementById('cl-edit-' + id);
+  if (el) el.style.display = (el.style.display === 'none' ? 'block' : 'none');
+}
+function togglePin(btn, id) {
+  fetch('/cyw800/changelog/' + id + '/pin', {method: 'POST'})
+    .then(r => r.json())
+    .then(d => {
+      if (d.ok) {
+        location.reload();
+      } else {
+        alert('操作失败：' + (d.error || '未知错误'));
+      }
+    })
+    .catch(e => alert('网络错误：' + e));
+}
+</script>
+{% endblock %}

@@ -1,0 +1,9 @@
+{
+  "live_id": "000000000000",
+  "room_id": "000000000000",
+  "ws_url": "ws://127.0.0.1:8888/ws",
+  "token": "",
+  "cookie": "",
+  "node": "/usr/bin/node",
+  "node_path": "/app/data/npm/node_modules"
+}

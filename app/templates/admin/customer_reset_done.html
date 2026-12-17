@@ -1,0 +1,127 @@
+{% extends "admin/base.html" %}
+{% block title %}密码已重置{% endblock %}
+{% block page_title %}密码已重置{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>客户密码已重置</h1></div></div>
+
+<style>
+.reset-card {
+    max-width: 600px;
+    margin: 24px 0;
+    padding: 24px 28px;
+    border-radius: 8px;
+    background: #fff7e6;
+    border: 1px solid #ffd591;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+}
+.reset-card .ok-tag {
+    display: inline-block;
+    background: #52c41a;
+    color: #fff;
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 13px;
+    margin-bottom: 16px;
+}
+.reset-card .info-row { margin: 10px 0; font-size: 14px; }
+.reset-card .info-row .lbl { color: #888; display: inline-block; width: 80px; }
+.reset-card .info-row .val { color: #333; font-weight: 500; }
+.reset-card .pw-box {
+    margin: 20px 0 12px 0;
+    padding: 18px 20px;
+    background: #fff;
+    border: 2px dashed #ff7875;
+    border-radius: 6px;
+    text-align: center;
+}
+.reset-card .pw-box .pw-label {
+    color: #cf1322;
+    font-size: 13px;
+    margin-bottom: 8px;
+}
+.reset-card .pw-box .pw-value {
+    font-family: "Menlo", "Consolas", monospace;
+    font-size: 22px;
+    color: #cf1322;
+    letter-spacing: 1px;
+    word-break: break-all;
+    user-select: all;
+    cursor: text;
+}
+.reset-card .pw-actions { margin-top: 12px; }
+.reset-card .pw-actions button {
+    padding: 6px 16px;
+    background: #1890ff;
+    color: #fff;
+    border: 0;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    margin-right: 8px;
+}
+.reset-card .pw-actions button:hover { background: #40a9ff; }
+.reset-card .pw-actions button.copied { background: #52c41a; }
+.reset-card .warn-text {
+    color: #d46b08;
+    font-size: 13px;
+    line-height: 1.6;
+    margin-top: 16px;
+    padding: 10px 14px;
+    background: #fffbe6;
+    border-left: 3px solid #faad14;
+    border-radius: 0 4px 4px 0;
+}
+</style>
+
+<div class="reset-card">
+    <span class="ok-tag">✓ 密码已更新</span>
+
+    <div class="info-row">
+        <span class="lbl">客户 ID：</span>
+        <span class="val">#{{ customer.id if customer else '?' }}</span>
+    </div>
+    <div class="info-row">
+        <span class="lbl">手机号：</span>
+        <span class="val">{{ customer.phone if customer else '?' }}</span>
+    </div>
+    <div class="info-row">
+        <span class="lbl">邮箱：</span>
+        <span class="val">{{ customer.email if customer else '?' }}</span>
+    </div>
+
+    <div class="pw-box">
+        <div class="pw-label">⚠ 新密码（仅本次显示，请立即复制并告知客户）</div>
+        <div class="pw-value" id="new-pw">{{ new_password }}</div>
+        <div class="pw-actions">
+            <button type="button" onclick="copyPw()">复制密码</button>
+            <a href="/cyw800/customers" style="color:#888;text-decoration:none;font-size:13px">返回客户列表</a>
+        </div>
+    </div>
+
+    <div class="warn-text">
+        ① 这是页面能查到明文密码的<strong>唯一一次</strong>，刷新或离开后不再显示。<br>
+        ② 请通过微信/短信/电话<strong>立即告知客户</strong>，建议他登录后立刻改成自己记得住的密码。<br>
+        ③ 如果客户已注册过邮箱且邮件系统正常，更推荐走"忘记密码"流程（让客户自助重置），少暴露明文。
+    </div>
+</div>
+
+<script>
+function copyPw() {
+    var t = document.getElementById('new-pw');
+    var r = document.createRange();
+    r.selectNode(t);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(r);
+    try {
+        document.execCommand('copy');
+        var btn = document.querySelector('.pw-actions button');
+        btn.textContent = '✓ 已复制';
+        btn.classList.add('copied');
+        setTimeout(function(){ btn.textContent = '复制密码'; btn.classList.remove('copied'); }, 2000);
+    } catch (e) {
+        alert('复制失败，请手动选中密码复制');
+    }
+    window.getSelection().removeAllRanges();
+}
+</script>
+{% endblock %}

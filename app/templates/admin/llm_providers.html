@@ -1,0 +1,284 @@
+{% extends "admin/base.html" %}
+{% block title %}LLM 服务商{% endblock %}
+{% block page_title %}LLM 服务商{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>LLM 大模型服务商</h1>
+        <div class="muted" style="font-size:13px">按 priority 升序选第一个 enabled 的 provider。OpenAI 兼容协议（DeepSeek/通义千问/智谱 GLM/豆包）。</div>
+        <div class="muted" style="font-size:12px; margin-top:4px">💡 新增 / 改 model_name 时会自动把模型名同步到「<a href="/cyw800/pricing">模型定价</a>」（已存在跳过）。</div>
+    </div>
+    <div class="page-head-actions">
+        <a href="/cyw800/pricing" class="btn">→ 模型定价</a>
+        <button type="button" id="btn-sync-from-llm" class="btn btn-primary">🔄 全部同步到定价</button>
+    </div>
+</div>
+
+<div id="sync-banner" class="alert" style="display:none; margin-bottom:14px"></div>
+
+{% if not providers %}
+<div class="alert alert-info">还没有配置 LLM provider。未配置时设备仍可连接，但只会得到 mock 回复（不计费）。</div>
+{% endif %}
+
+<h2 style="margin-top:8px">厂商预设（点「一键填入」后填 API Key 保存即可）</h2>
+<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:12px; max-width:1200px">
+    {% for key, pre in llm_presets.items() %}
+    <div style="background:#fff; border:1px solid var(--gray-2); border-radius:8px; padding:14px">
+        <div style="font-weight:600; margin-bottom:4px">{{ pre.label }}</div>
+        <div class="muted" style="font-size:12px; margin-bottom:6px"><code>{{ pre.base_url }}</code></div>
+        <div class="muted" style="font-size:12px; margin-bottom:10px">{{ pre.note }}</div>
+        <div class="muted" style="font-size:12px; margin-bottom:10px">
+            常用模型：{% for mid, mlabel in pre.models.items() %}<code>{{ mid }}</code>{% if not loop.last %} · {% endif %}{% endfor %}
+        </div>
+        <button type="button" class="btn btn-small btn-primary" onclick='fillPreset(PRESETS[{{ loop.index0 }}])'>一键填入表单</button>
+        <button type="button" class="btn btn-small" onclick='fillPresetAndFetch(PRESETS[{{ loop.index0 }}])'>填入并拉模型</button>
+    </div>
+    {% endfor %}
+</div>
+
+<h2 style="margin-top:32px">已有 Provider（点「拉取模型」从厂商实时拉取列表）</h2>
+<div class="table-wrap">
+<table class="table">
+    <thead>
+        <tr>
+            <th>名称</th>
+            <th>类型</th>
+            <th>Base URL</th>
+            <th>模型</th>
+            <th>优先级</th>
+            <th>启用</th>
+            <th>操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for p in providers %}
+        <tr>
+            <form method="post" action="/cyw800/llm-providers/{{ p.id }}">
+                <td><code>{{ p.name }}</code></td>
+                <td>
+                    <select name="provider_kind" style="width:120px; padding:6px">
+                        <option value="openai" {% if p.provider_kind=='openai' %}selected{% endif %}>openai</option>
+                        <option value="anthropic" {% if p.provider_kind=='anthropic' %}selected{% endif %}>anthropic</option>
+                    </select>
+                </td>
+                <td><input name="base_url" value="{{ p.base_url }}" style="width:200px" placeholder="https://api.deepseek.com/v1"></td>
+                <td>
+                    <input id="llm-model-{{ p.id }}" name="model_name" value="{{ p.model_name }}" style="width:140px" placeholder="deepseek-chat">
+                    <button type="button" class="btn btn-small" onclick="fetchRowModels({{ p.id }})">拉取模型</button>
+                    <div id="llm-models-box-{{ p.id }}" style="display:none; margin-top:6px"></div>
+                    <div id="llm-models-err-{{ p.id }}" style="display:none; color:#c0392b; font-size:12px; margin-top:4px"></div>
+                </td>
+                <td><input type="number" name="priority" value="{{ p.priority }}" style="width:60px"></td>
+                <td><label class="switch"><input type="checkbox" name="enabled" {% if p.enabled %}checked{% endif %}><span></span></label></td>
+                <td>
+                    <input type="hidden" name="api_key" value="{{ p.api_key }}">
+                    <input type="hidden" name="extra_config" value="{{ p.extra_config or '' }}">
+                    <input type="hidden" name="note" value="{{ p.note or '' }}">
+                    <button type="submit" class="btn btn-small btn-primary">保存</button>
+                    <button type="button" class="btn btn-small" onclick="document.getElementById('del-llm-{{ p.id }}').submit()">删除</button>
+                </td>
+            </form>
+            <form id="del-llm-{{ p.id }}" method="post" action="/cyw800/llm-providers/{{ p.id }}/delete" style="display:none"></form>
+        </tr>
+        <tr>
+            <td colspan="7" style="padding-top:0">
+                <details>
+                    <summary class="muted" style="cursor:pointer">展开完整字段（API Key / extra_config / note）</summary>
+                    <form method="post" action="/cyw800/llm-providers/{{ p.id }}" style="margin-top:8px; padding:10px; background:var(--gray-1); border-radius:6px">
+                        <input type="hidden" name="name" value="{{ p.name }}">
+                        <input type="hidden" name="provider_kind" value="{{ p.provider_kind }}">
+                        <input type="hidden" name="base_url" value="{{ p.base_url }}">
+                        <input type="hidden" name="model_name" value="{{ p.model_name }}">
+                        <input type="hidden" name="priority" value="{{ p.priority }}">
+                        <input type="hidden" name="enabled" value="{{ 'on' if p.enabled else 'off' }}">
+                        <label style="display:block">API Key <input name="api_key" value="{{ p.api_key }}" style="width:100%" placeholder="sk-xxx"></label>
+                        <label style="display:block">extra_config (JSON) <textarea name="extra_config" rows="3" style="width:100%; font-family:ui-monospace,monospace; font-size:12px" placeholder='{"temperature":0.7, "max_tokens":512}'>{{ p.extra_config or '' }}</textarea></label>
+                        <label style="display:block">备注 <input name="note" value="{{ p.note or '' }}" style="width:100%"></label>
+                        <button type="submit" class="btn btn-small btn-primary">保存完整字段</button>
+                    </form>
+                </details>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+
+<h2>添加新 LLM Provider</h2>
+<form id="llm-new-form" method="post" action="/cyw800/llm-providers/new" style="background:#fff; padding:20px; border:1px solid var(--gray-2); border-radius:8px; max-width:800px">
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px">
+        <label>名称 <input id="new-name" name="name" required placeholder="DeepSeek"></label>
+        <label>类型
+            <select id="new-kind" name="provider_kind">
+                <option value="openai">openai（兼容 DeepSeek/通义/智谱/豆包）</option>
+                <option value="anthropic">anthropic</option>
+            </select>
+        </label>
+        <label style="grid-column:span 2">Base URL <input id="new-base" name="base_url" required placeholder="https://api.deepseek.com/v1"></label>
+        <label style="grid-column:span 2">API Key <input id="new-key" name="api_key" required placeholder="sk-xxx"></label>
+        <label>模型名 <input id="new-model" name="model_name" required placeholder="deepseek-chat">
+            <button type="button" class="btn btn-small" onclick="fetchNewModels()" style="margin-left:4px">拉取模型</button>
+            <div id="new-models-box" style="display:none; margin-top:6px"></div>
+            <div id="new-models-err" style="display:none; color:#c0392b; font-size:12px; margin-top:4px"></div>
+        </label>
+        <label>优先级 <input type="number" id="new-priority" name="priority" value="100"></label>
+        <label style="grid-column:span 2">extra_config (JSON，可选) <textarea name="extra_config" rows="2" style="width:100%; font-family:ui-monospace,monospace; font-size:12px" placeholder='{"temperature":0.7, "max_tokens":512}'></textarea></label>
+        <label style="grid-column:span 2">备注 <input id="new-note" name="note"></label>
+        <label style="grid-column:span 2"><label class="switch"><input type="checkbox" name="enabled" checked><span></span></label> 启用</label>
+    </div>
+    <button type="submit" class="btn btn-primary" style="margin-top:12px">添加</button>
+</form>
+
+<script>
+// 预设数据由模板注入（保证与后端 LLM_PROVIDER_PRESETS 同源）
+const PRESETS = {{ presets_json | safe }};
+
+function _applyModel(target, val) {
+    if (!val) return;
+    if (target === "new") {
+        document.getElementById("new-model").value = val;
+    } else {
+        const inp = document.getElementById("llm-model-" + target);
+        if (inp) inp.value = val;
+    }
+}
+
+function _modelsSelectHtml(models, target, labelPrefix) {
+    // 最多展示 80 个，避免下拉过长
+    const list = models.slice(0, 80);
+    const opts = list.map(m => `<option value="${m}">${m}</option>`).join("");
+    return `<select onchange="_applyModel('${target}', this.value)" style="width:100%; max-width:420px; padding:6px">
+        <option value="">— ${labelPrefix}（共 ${models.length} 个，点选填入）—</option>
+        ${opts}
+    </select>`;
+}
+
+function _showErr(boxId, errId, msg) {
+    const b = document.getElementById(boxId);
+    const e = document.getElementById(errId);
+    if (b) b.style.display = "none";
+    if (e) { e.textContent = msg; e.style.display = "block"; }
+}
+
+async function _proxyFetch(base, key) {
+    const fd = new FormData();
+    fd.append("base_url", base);
+    fd.append("api_key", key);
+    const resp = await fetch("/cyw800/llm-providers/fetch-models", {method: "POST", body: fd});
+    if (!resp.ok) {
+        let msg = "HTTP " + resp.status;
+        try { const j = await resp.json(); if (j.detail) msg = j.detail; } catch (e) {}
+        throw new Error(msg);
+    }
+    const j = await resp.json();
+    return j.models || [];
+}
+
+// 已有行：走后端代理（用该行已保存的 base_url + api_key）
+async function fetchRowModels(pid) {
+    const box = document.getElementById("llm-models-box-" + pid);
+    const err = document.getElementById("llm-models-err-" + pid);
+    // 行内 base_url 可能被改过但还没保存，读输入框实时值
+    const row = document.getElementById("llm-model-" + pid).closest("form");
+    const base = row.querySelector('input[name="base_url"]').value.replace(/\/+$/, "");
+    // api_key 用当前 DOM 里的隐藏值（可能与库中一致）
+    const keyInput = row.querySelector('input[name="api_key"]');
+    const key = keyInput ? keyInput.value.trim() : "";
+    box.innerHTML = "拉取中…"; box.style.display = "block"; err.style.display = "none";
+    try {
+        const models = await _proxyFetch(base, key);
+        box.innerHTML = _modelsSelectHtml(models, String(pid), "厂商模型列表");
+        box.style.display = "block";
+    } catch (e) {
+        _showErr("llm-models-box-" + pid, "llm-models-err-" + pid, "拉取失败：" + e.message);
+    }
+}
+
+// 新表单：走后端代理（用表单实时 base_url + api_key）
+async function fetchNewModels() {
+    const base = document.getElementById("new-base").value.replace(/\/+$/, "");
+    const key = document.getElementById("new-key").value.trim();
+    const box = document.getElementById("new-models-box");
+    const err = document.getElementById("new-models-err");
+    if (!base || !key) { _showErr("new-models-box", "new-models-err", "请先填 Base URL 和 API Key 再拉取"); return; }
+    box.innerHTML = "拉取中…"; box.style.display = "block"; err.style.display = "none";
+    try {
+        const models = await _proxyFetch(base, key);
+        box.innerHTML = _modelsSelectHtml(models, "new", "厂商模型列表");
+        box.style.display = "block";
+    } catch (e) {
+        _showErr("new-models-box", "new-models-err", "拉取失败：" + e.message);
+    }
+}
+
+// 预设卡片：一键填表
+function fillPreset(pre) {
+    document.getElementById("new-name").value = pre.name;
+    document.getElementById("new-kind").value = pre.kind;
+    document.getElementById("new-base").value = pre.base_url;
+    document.getElementById("new-model").value = pre.model;
+    document.getElementById("new-priority").value = pre.priority;
+    document.getElementById("new-note").value = pre.note;
+    document.getElementById("new-key").value = "";
+    document.getElementById("new-models-box").style.display = "none";
+    document.getElementById("new-models-err").style.display = "none";
+    // 把预设模型先做成下拉（还没 Key 时也能选）
+    const entries = Object.entries(pre.models || {});
+    const box = document.getElementById("new-models-box");
+    box.innerHTML = `<select onchange="_applyModel('new', this.value)" style="width:100%; max-width:420px; padding:6px">
+        <option value="">— 预设模型（填 Key 后点「拉取模型」可拉官方全量列表）—</option>
+        ${entries.map(([mid, ml]) => `<option value="${mid}">${mid} · ${ml}</option>`).join("")}
+    </select>`;
+    box.style.display = "block";
+    document.getElementById("llm-new-form").scrollIntoView({behavior: "smooth", block: "center"});
+}
+
+// 预设卡片：填表 + 尝试拉官方列表（没 Key 就只展示预设模型）
+async function fillPresetAndFetch(pre) {
+    fillPreset(pre);
+    const key = document.getElementById("new-key").value.trim();
+    if (!key) return;  // fillPreset 已展示预设模型下拉
+    try {
+        const models = await _proxyFetch(pre.base_url, key);
+        document.getElementById("new-models-box").innerHTML =
+            _modelsSelectHtml(models, "new", "厂商模型列表");
+    } catch (e) {
+        _showErr("new-models-box", "new-models-err", "拉取失败：" + e.message + "（已保留预设模型下拉）");
+    }
+}
+
+// 「全部同步到定价」按钮
+(function () {
+    const btn = document.getElementById("btn-sync-from-llm");
+    const banner = document.getElementById("sync-banner");
+    if (!btn) return;
+    function showBanner(kind, text) {
+        banner.className = "alert alert-" + kind;
+        banner.textContent = text;
+        banner.style.display = "block";
+    }
+    btn.addEventListener("click", async function () {
+        if (!confirm("确认把当前所有已启用 LLM 服务商的主用模型同步到「模型定价」表？\n\n- 已存在的模型（按 LLM+model_name 唯一）会保留原价格\n- 新模型默认 0/0 元、未启用")) return;
+        btn.disabled = true; const old = btn.textContent; btn.textContent = "同步中…";
+        try {
+            const resp = await fetch("/cyw800/pricing/sync", {
+                method: "POST", headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({source: "llm_providers_page", type: "llm"})
+            });
+            const j = await resp.json();
+            if (!resp.ok || !j.ok) throw new Error(j.detail || ("HTTP " + resp.status));
+            const s = (j.summary || {}).llm || j || {};
+            const added = s.added || [], skipped = s.skipped || [];
+            const msg = "✅ 同步完成：新增 " + added.length + " 个模型；已存在跳过 " + skipped.length + " 个"
+                + (added.length ? "\n新增：" + added.join("、") : "");
+            alert(msg);
+            showBanner("success", msg.replace(/\n/g, " · "));
+        } catch (e) {
+            showBanner("danger", "❌ 同步失败：" + e.message);
+        } finally {
+            btn.disabled = false; btn.textContent = old;
+        }
+    });
+})();
+</script>
+{% endblock %}

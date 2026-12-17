@@ -1,0 +1,153 @@
+{% extends "client/base.html" %}
+{% block title %}设备管理{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>📱 设备管理</h1>
+        <p class="muted">绑定你的 AI 卖货机器人设备，并用「算力码」开通直播使用时长。</p>
+    </div>
+</div>
+
+{% if ok_msg %}<div class="alert alert-success">{{ ok_msg }}</div>{% endif %}
+{% if err_msg %}<div class="alert alert-danger">{{ err_msg }}</div>{% endif %}
+
+<!-- ===== 算力状态 ===== -->
+<div class="panel">
+    <div class="card-head">
+        <h2>⚡ AI 直播算力</h2>
+        <div class="ch-actions">
+            {% if compute.active %}
+                <span class="tag tag-on">使用中</span>
+            {% elif compute.expired %}
+                <span class="tag tag-frozen">已到期</span>
+            {% else %}
+                <span class="tag tag-off">未开通</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="stat-grid">
+        <div class="stat-card accent">
+            <div class="k"><span class="si">🔋</span>算力状态</div>
+            <div class="v">
+                {% if compute.active %}正常{% elif compute.expired %}已到期{% else %}未开通{% endif %}
+            </div>
+            <div class="d">
+                {% if compute.active %}有效期内不限直播次数、随便播{% else %}激活算力码后即可开播卖货{% endif %}
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="k"><span class="si">⏳</span>剩余时长</div>
+            <div class="v">
+                {% if compute.expires_at %}{{ compute.days_left if compute.active else 0 }}<span class="unit">天</span>
+                {% else %}<span class="unit">—</span>{% endif %}
+            </div>
+            <div class="d">
+                {% if compute.expires_at and compute.active %}至 {{ compute.expires_at|localtime("%Y-%m-%d") }} 到期
+                {% else %}账号下所有设备共享时长{% endif %}
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="k"><span class="si">📟</span>绑定设备</div>
+            <div class="v">{{ devices|length }}<span class="unit">台</span></div>
+            <div class="d">同一算力时长多台设备共用</div>
+        </div>
+        <!-- 需求29：每日直播限时（今日已播 / 上限）。不限时时也显示已播时长，方便客户自己掌握。 -->
+        <div class="stat-card">
+            <div class="k"><span class="si">⏱</span>今日已播</div>
+            <div class="v">
+                {{ daily_limit.used_hours }}<span class="unit">小时</span>
+            </div>
+            <div class="d">
+                {% if daily_limit.limit_hours %}
+                    {% if daily_limit.exhausted %}
+                    <span style="color:#b45309;font-weight:600">今日已达上限 {{ daily_limit.limit_hours }} 小时，明天可继续</span>
+                    {% else %}
+                    每日上限 {{ daily_limit.limit_hours }} 小时，今天还可播约
+                    {{ (daily_limit.left_seconds // 3600)|int }} 小时
+                    {{ ((daily_limit.left_seconds % 3600) // 60)|int }} 分钟
+                    {% endif %}
+                {% else %}
+                不限时长，按北京时间每天 0 点重新计算
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <form method="post" action="/client/bind-device/compute-activate" class="form form-grid">
+        <label>激活算力码
+            <input type="text" name="compute_code" id="compute_code" required maxlength="19"
+                   placeholder="XXXX-XXXX-XXXX-XXXX"
+                   pattern="[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}"
+                   title="请输入 16 位算力码（格式 XXXX-XXXX-XXXX-XXXX）"
+                   value="{{ bad_code or '' }}">
+            <small class="muted">向服务商购买的算力码，如 AA2B-3CDE-4FGH-5JKL。有效期内不限次数。</small>
+        </label>
+        <div class="full form-actions">
+            <button type="submit" class="btn btn-primary">激活算力码</button>
+        </div>
+    </form>
+</div>
+
+<!-- ===== 已绑定设备 ===== -->
+<div class="panel">
+    <div class="card-head">
+        <h2>我的设备</h2>
+    </div>
+    {% if devices %}
+    <table class="table">
+        <thead>
+            <tr>
+                <th>设备 ID</th>
+                <th>MAC</th>
+                <th>状态</th>
+                <th>绑定时间</th>
+                <th>最后心跳</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in devices %}
+            <tr>
+                <td><code>{{ d.device_id }}</code></td>
+                <td><code>{{ d.mac or '—' }}</code></td>
+                <td><span class="tag tag-{{ d.status }}">{{ d.status }}</span></td>
+                <td class="muted">{{ d.bound_at.strftime("%Y-%m-%d %H:%M") if d.bound_at else '—' }}</td>
+                <td class="muted">{{ d.last_seen_at.strftime("%m-%d %H:%M") if d.last_seen_at else '—' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <div class="empty-tip">
+        <p class="big">还没有绑定设备</p>
+        <p class="muted">在下方输入设备屏幕显示的 6 位激活码，把 AI 卖货机器人绑定到本账号。</p>
+    </div>
+    {% endif %}
+</div>
+
+<!-- ===== 绑定新设备 ===== -->
+<div class="panel">
+    <div class="card-head">
+        <h2>绑定新设备</h2>
+    </div>
+    <form method="post" action="/client/bind-device" class="form form-grid">
+        <label>设备激活码
+            <input type="text" name="activation_code" required maxlength="6" pattern="\d{6}"
+                   placeholder="设备屏幕显示的 6 位数字" autofocus>
+            <small class="muted">首次配网后设备屏幕会显示或语音播报 6 位数字激活码，每个仅可使用一次。</small>
+        </label>
+        <div class="full form-actions">
+            <button type="submit" class="btn btn-primary">绑定设备</button>
+        </div>
+    </form>
+</div>
+
+<script>
+// 算力码输入自动转大写
+(function () {
+    var inp = document.getElementById('compute_code');
+    if (!inp) return;
+    inp.addEventListener('input', function () { inp.value = inp.value.toUpperCase(); });
+})();
+</script>
+{% endblock %}

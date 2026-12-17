@@ -1,0 +1,42 @@
+{% extends "admin/base.html" %}
+{% block title %}充值管理{% endblock %}
+{% block page_title %}充值管理{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>充值订单</h1>
+        <div class="desc">客户充值记录，最近 200 条</div>
+    </div>
+</div>
+
+<div class="table-wrap">
+<table class="table">
+    <thead>
+        <tr>
+            <th>订单号</th>
+            <th>客户手机号</th>
+            <th>金额</th>
+            <th>支付方式</th>
+            <th>状态</th>
+            <th>交易号</th>
+            <th>创建时间</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for r in rows %}
+        <tr>
+            <td><code>{{ r.obj.order_id[:20] }}</code></td>
+            <td>{{ r.phone }}</td>
+            <td class="money">¥ {{ "%.2f"|format(r.obj.amount_cents / 100) }}</td>
+            <td>{{ r.method_zh }}</td>
+            <td><span class="tag tag-{{ r.obj.pay_status }}">{{ r.status_zh }}</span></td>
+            <td><code>{{ r.obj.pay_trade_no or '—' }}</code></td>
+            <td class="muted">{{ r.obj.created_at|localtime("%m-%d %H:%M") }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="muted center">暂无充值订单</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+{% endblock %}

@@ -1,0 +1,97 @@
+{% extends "admin/base.html" %}
+{% block title %}充值管理{% endblock %}
+{% block page_title %}充值 / 钱包流水{% endblock %}
+
+{% block head %}
+<style>
+  .code { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12.5px;
+          background:#f1f5f9; padding:2px 6px; border-radius:4px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="kpis" style="display:flex; flex-wrap:wrap; gap:12px; margin-bottom:16px">
+  <div class="kpi" style="flex:1 1 180px; background:var(--card); border:1px solid var(--line);
+       border-radius:var(--radius); padding:16px 18px">
+    <b style="display:block; font-size:24px; color:var(--primary)">
+      {{ orders|length }}</b><span style="color:var(--ink-3); font-size:12.5px">充值订单</span>
+  </div>
+  <div class="kpi" style="flex:1 1 180px; background:var(--card); border:1px solid var(--line);
+       border-radius:var(--radius); padding:16px 18px">
+    <b style="display:block; font-size:24px; color:var(--primary)">{{ logs|length }}</b>
+    <span style="color:var(--ink-3); font-size:12.5px">钱包流水</span>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">充值订单（近 300 条）</div>
+  {% if orders %}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>订单号</th><th>客户</th><th>金额</th><th>支付方式</th>
+               <th>状态</th><th>支付时间</th><th>创建时间</th></tr></thead>
+    <tbody>
+      {% for o in orders %}
+      <tr>
+        <td><span class="code">{{ o.order_id }}</span></td>
+        <td>客户 #{{ o.customer_id }}</td>
+        <td>¥{{ '%.2f'|format((o.amount_cents or 0) / 100) }}</td>
+        <td>{{ o.pay_method or '—' }}</td>
+        <td>
+          {% if o.pay_status == 'paid' %}<span class="tag tag-paid">已支付</span>
+          {% elif o.pay_status == 'pending' %}<span class="tag tag-pending">待支付</span>
+          {% elif o.pay_status == 'refunded' %}<span class="tag tag-refunded">已退款</span>
+          {% else %}<span class="tag tag-closed">{{ o.pay_status or '—' }}</span>{% endif %}
+        </td>
+        <td style="color:var(--ink-3); font-size:12.5px">
+          {{ o.paid_at.strftime('%Y-%m-%d %H:%M') if o.paid_at else '—' }}
+        </td>
+        <td style="color:var(--ink-3); font-size:12.5px">
+          {{ o.created_at.strftime('%Y-%m-%d %H:%M') if o.created_at else '—' }}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div style="padding:26px; text-align:center; color:var(--ink-3); font-size:13.5px">
+    你名下客户还没有充值订单。
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-title">钱包流水（近 300 条）</div>
+  {% if logs %}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>时间</th><th>客户</th><th>类型</th><th>变动</th><th>变动后余额</th><th>备注</th></tr></thead>
+    <tbody>
+      {% for w in logs %}
+      <tr>
+        <td style="color:var(--ink-3); font-size:12.5px">
+          {{ w.created_at.strftime('%Y-%m-%d %H:%M') if w.created_at else '—' }}
+        </td>
+        <td>客户 #{{ w.customer_id }}</td>
+        <td>
+          {% if w.amount_cents >= 0 %}<span class="tag tag-recharge">加款</span>
+          {% else %}<span class="tag tag-consume">扣款</span>{% endif %}
+        </td>
+        <td style="font-weight:600; {% if w.amount_cents >= 0 %}color:var(--success){% else %}color:var(--danger){% endif %}">
+          {{ '+' if w.amount_cents >= 0 else '' }}{{ '%.2f'|format((w.amount_cents or 0) / 100) }}
+        </td>
+        <td>¥{{ '%.2f'|format((w.balance_after_cents or 0) / 100) }}</td>
+        <td style="color:var(--ink-3); font-size:12.5px">{{ w.note or '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div style="padding:26px; text-align:center; color:var(--ink-3); font-size:13.5px">
+    没有钱包流水记录。
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

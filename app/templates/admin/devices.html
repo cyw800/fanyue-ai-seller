@@ -1,0 +1,61 @@
+{% extends "admin/base.html" %}
+{% block title %}设备管理{% endblock %}
+{% block page_title %}设备管理{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>设备列表</h1>
+        <div class="desc">共 {{ rows|length }} 台设备，按 ID 升序排列</div>
+    </div>
+</div>
+
+<div class="table-wrap">
+<table class="table">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>设备编号</th>
+            <th>MAC 地址</th>
+            <th>型号</th>
+            <th>固件</th>
+            <th>状态</th>
+            <th>绑定客户</th>
+            <th>激活时间</th>
+            <th>最后心跳</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for r in rows %}
+        {% set d = r.obj %}
+        <tr>
+            <td>#{{ d.id }}</td>
+            <td><code>{{ d.device_id }}</code></td>
+            <td><code>{{ d.mac or '—' }}</code></td>
+            <td>{{ d.hardware_model }}</td>
+            <td>{{ d.firmware_version or '—' }}</td>
+            <td>
+                {% if r.online %}
+                    <span class="tag tag-online">在线</span>
+                {% elif d.customer_id %}
+                    <span class="tag tag-pending">离线</span>
+                {% else %}
+                    <span class="tag tag-{{ d.status }}">{{ r.status_zh }}</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if d.customer %}
+                    {{ d.customer.phone }}
+                {% else %}
+                    <span class="muted">未绑定</span>
+                {% endif %}
+            </td>
+            <td class="muted">{{ d.bound_at.strftime("%m-%d %H:%M") if d.bound_at else '—' }}</td>
+            <td class="muted">{{ d.last_seen_at.strftime("%m-%d %H:%M") if d.last_seen_at else '—' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="muted center">暂无设备</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+{% endblock %}

@@ -1,0 +1,177 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ '编辑代理' if a else '新增代理' }}{% endblock %}
+{% block page_title %}{{ '编辑代理：' + a.name if a else '新增代理' }}{% endblock %}
+
+{% block head %}
+<style>
+  .tpl-pick { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 14px; }
+  .tpl-pick label { border:1px solid var(--line); border-radius:8px; padding:9px 13px;
+                    cursor:pointer; font-size:13px; background:#fff; margin:0; }
+  .tpl-pick label:hover { border-color:var(--primary); }
+  .tpl-pick input { margin-right:6px; }
+  .mod-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:8px; }
+  .mod-item { border:1px solid var(--line); border-radius:8px; padding:10px 12px;
+              background:#fff; display:flex; align-items:center; gap:8px;
+              font-size:13.5px; margin:0; cursor:pointer; }
+  .mod-item small { color:var(--ink-3); margin-left:auto; font-size:12px; }
+  .link-box { background:#f8fafc; border:1px dashed var(--line); border-radius:8px;
+              padding:10px 12px; margin-top:8px; font-size:13px; word-break:break-all; }
+  .ag-code { font-family:ui-monospace,Menlo,Consolas,monospace; background:#f1f5f9;
+             padding:2px 6px; border-radius:4px; font-size:12.5px; }
+  .form-row { margin-bottom:14px; }
+  .form-row label { display:block; margin-bottom:5px; font-size:13px; color:var(--ink-2); }
+  .form-row input[type=text], .form-row input[type=password] { width:100%; max-width:420px; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if err %}<div class="alert alert-error">{{ err }}</div>{% endif %}
+{% if request.query_params.get('err') %}<div class="alert alert-error">{{ request.query_params.get('err') }}</div>{% endif %}
+
+<form method="post" action="{{ '/cyw800/agents/' + a.id|string if a else '/cyw800/agents/new' }}" id="agentForm">
+<div class="card">
+  <div class="card-head"><div class="card-title">基本信息</div></div>
+
+  {% if a %}
+  <div class="form-row">
+    <label>手机号（登录账号，创建后不可改）</label>
+    <input type="text" value="{{ a.phone or '' }}" disabled>
+  </div>
+  {% else %}
+  <div class="form-row">
+    <label>手机号（代理商登录账号，11 位）</label>
+    <input type="text" name="phone" required maxlength="11" pattern="\d{11}"
+           placeholder="例如 13800138000"
+           value="{{ (form.phone if form else '') or '' }}">
+  </div>
+  {% endif %}
+
+  <div class="form-row">
+    <label>代理名称</label>
+    <input type="text" name="name" maxlength="64" placeholder="例如 广州张三 / 某某科技"
+           value="{{ a.name if a else ((form.name if form else '') or '') }}">
+  </div>
+
+  <div class="form-row">
+    <label>{{ '重置密码（留空则不改）' if a else '登录密码（至少 6 位）' }}</label>
+    <input type="password" name="password" {% if not a %}required{% endif %}
+           placeholder="{{ '留空表示不修改' if a else '至少 6 位' }}">
+  </div>
+
+  <div class="form-row">
+    <label>备注</label>
+    <input type="text" name="remark" maxlength="200" placeholder="公司/联系人/结算方式等"
+           value="{{ (a.remark if a else ((form.remark if form else '') or '')) or '' }}">
+  </div>
+
+  {% if a %}
+  {% if a.agent_code %}
+  <div class="form-row">
+    <label>客户登录地址（发给代理 → 代理发给客户）</label>
+    <div class="link-box">
+      <span class="ag-code">/a/{{ a.agent_code }}/client/login</span><br>
+      https://{{ public_host }}/a/{{ a.agent_code }}/client/login
+    </div>
+    <div style="margin-top:8px">
+      <button type="button" class="btn btn-ghost btn-sm" id="copyLink">复制链接</button>
+      <button type="submit" class="btn btn-ghost btn-sm"
+              formaction="/cyw800/agents/{{ a.id }}/reset-code" formnovalidate
+              onclick="return confirm('换地址后旧链接立刻失效，需要重新发给代理。确定换吗？')">
+        自动换一个地址
+      </button>
+      <span style="color:var(--ink-3); font-size:12.5px; margin-left:6px">
+        注意：代理名下客户已绑定的设备归属不受影响。
+      </span>
+    </div>
+    <div style="margin-top:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap">
+      <input type="text" name="agent_code" maxlength="32" style="max-width:220px"
+             placeholder="自定义前缀，如 hangzhou01"
+             pattern="[A-Za-z0-9_-]{4,32}"
+             title="4-32 位字母/数字/下划线/短横线">
+      <span style="color:var(--ink-3); font-size:12.5px">
+        填了就用它（好记、可印在名片上）；留空则保持当前地址不变。
+      </span>
+    </div>
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="form-row">
+    <label>客户登录地址前缀（可选）</label>
+    <input type="text" name="agent_code" maxlength="32" style="max-width:220px"
+           placeholder="留空则自动生成，如 hangzhou01"
+           pattern="[A-Za-z0-9_-]{4,32}"
+           title="4-32 位字母/数字/下划线/短横线"
+           value="{{ (form.agent_code if form else '') or '' }}">
+    <span style="color:var(--ink-3); font-size:12.5px">
+      客户将用 https://{{ public_host }}/a/&lt;前缀&gt;/client/login 登录注册。
+      留空则系统自动生成一串随机字符；建议自己起个好记的，方便印在名片/朋友圈。
+    </span>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-head">
+    <div class="card-title">可用功能（勾选代理后台能看到和使用的功能）</div>
+  </div>
+
+  {% if not a %}
+  <div style="font-size:13px; color:var(--ink-3); margin-bottom:4px">先选套餐模板，再按需微调：</div>
+  <div class="tpl-pick">
+    {% for tk, tv in templates.items() %}
+    <label>
+      <input type="radio" name="template" value="{{ tk }}" {% if loop.first %}checked{% endif %}
+             class="tpl-radio" data-mods="{{ tv[1]|join(',') }}">
+      {{ tv[0] }}
+    </label>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div style="font-size:13px; color:var(--ink-3); margin-bottom:10px">
+    当前名下客户 {{ cust_n }} 个、设备 {{ dev_n }} 台。取消勾选后，代理立刻看不到该模块（数据不会删）。
+  </div>
+  {% endif %}
+
+  <div class="mod-grid">
+    {% for mk, mv in modules.items() %}
+    <label class="mod-item">
+      <input type="checkbox" name="modules" value="{{ mk }}"
+             {% if mk in selected %}checked{% endif %}>
+      <span>{{ mv[0] }}</span>
+      <small>{{ mv[1] }}</small>
+    </label>
+    {% endfor %}
+  </div>
+</div>
+
+<div style="display:flex; gap:10px; margin-bottom:32px">
+  <button type="submit" class="btn btn-primary">{{ '保存修改' if a else '创建代理' }}</button>
+  <a href="/cyw800/agents" class="btn btn-ghost">返回列表</a>
+</div>
+</form>
+
+{% if not a %}
+<script>
+// 选套餐模板 → 自动勾选对应模块（之后仍可自由微调）
+document.querySelectorAll('.tpl-radio').forEach(function (r) {
+  r.addEventListener('change', function () {
+    var want = (r.getAttribute('data-mods') || '').split(',').filter(Boolean);
+    document.querySelectorAll('input[name=modules]').forEach(function (cb) {
+      cb.checked = want.indexOf(cb.value) >= 0;
+    });
+  });
+  if (r.checked) r.dispatchEvent(new Event('change'));
+});
+</script>
+{% else %}
+<script>
+document.getElementById('copyLink') && document.getElementById('copyLink').addEventListener('click', function () {
+  var t = 'https://{{ public_host }}/a/{{ a.agent_code }}/client/login';
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(t).then(function(){ alert('已复制：\n' + t); },
+                                          function(){ window.prompt('手动复制：', t); });
+  } else { window.prompt('手动复制：', t); }
+});
+</script>
+{% endif %}
+{% endblock %}

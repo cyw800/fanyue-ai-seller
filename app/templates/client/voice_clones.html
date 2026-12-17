@@ -1,0 +1,260 @@
+{% extends "client/base.html" %}
+{% block title %}声音复刻{% endblock %}
+{% block crumb %}声音复刻{% endblock %}
+{% block content %}
+<div class="vc-page">
+    <!-- 顶部蓝条提示（与话术配置同款） -->
+    <div class="sc-tipbar">
+        🎤 录制或上传一段清晰语音，AI 将克隆出相似的声音，之后可在「直播话术配置」中选择使用。
+    </div>
+
+    <!-- 配额条 -->
+    <div class="vc-quota">
+        <span class="vc-quota-label">免费档配额</span>
+        <span class="vc-quota-num">{{ used }} / {{ quota }}</span>
+        <span class="vc-quota-hint">免费版可创建 {{ quota }} 个声音，删除后可重新创建</span>
+    </div>
+
+    {% if clones %}
+    <!-- ===== 音色卡片列表 ===== -->
+    <div class="vc-grid">
+        {% for c in clones %}
+        <div class="vc-card" data-id="{{ c.id }}" data-status="{{ c.status }}">
+            <div class="vc-card-top">
+                <span class="vc-card-label">{{ c.label }}</span>
+                <span class="vc-tier free">免费</span>
+            </div>
+            <div class="vc-card-meta">
+                <div class="vc-meta-row">
+                    <span class="vc-meta-key">创建日期</span>
+                    <span class="vc-meta-val">{{ c.created_at.strftime('%Y-%m-%d') }}</span>
+                </div>
+                <div class="vc-meta-row">
+                    <span class="vc-meta-key">状态</span>
+                    {% if c.status == 'init' %}
+                    <span class="vc-badge init">待训练</span>
+                    {% elif c.status == 'training' %}
+                    <span class="vc-badge training">训练中</span>
+                    {% else %}
+                    <span class="vc-badge ready">可用</span>
+                    {% endif %}
+                </div>
+                {% if c.duration_ms %}
+                <div class="vc-meta-row">
+                    <span class="vc-meta-key">时长</span>
+                    <span class="vc-meta-val">{{ '%.1f'|format(c.duration_ms / 1000) }} 秒</span>
+                </div>
+                {% endif %}
+            </div>
+            <div class="vc-card-actions">
+                {% if c.status == 'init' %}
+                <button class="btn btn-primary btn-sm" onclick="openTrain({{ c.id }}, '{{ c.label|e }}')">📤 上传训练</button>
+                {% elif c.status == 'training' %}
+                <button class="btn btn-sm" disabled>⏳ 训练中…</button>
+                {% else %}
+                <button class="btn btn-sm btn-ghost" onclick="alert('已可用：{{ c.label|e }} 已克隆完成')">✅ 已可用</button>
+                {% endif %}
+                <button class="btn btn-sm btn-danger" onclick="delClone({{ c.id }}, '{{ c.label|e }}')">删除</button>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    <div style="text-align:center;margin-top:18px">
+        {% if used < quota %}
+        <button class="btn btn-primary" onclick="openCreate()">＋ 创建音色</button>
+        {% else %}
+        <div class="muted" style="font-size:13px">已用完免费档配额，删除后可再创建</div>
+        {% endif %}
+    </div>
+    {% else %}
+    <!-- ===== 空态：话筒图 + 创建引导 ===== -->
+    <div class="vc-empty">
+        <div class="vc-empty-icon">
+            <svg viewBox="0 0 64 64" width="72" height="72" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="20" y="6" width="24" height="36" rx="12" fill="#ffd9c4" stroke="#ff6b35" stroke-width="2.5"/>
+                <rect x="26" y="12" width="12" height="24" rx="6" fill="#ffffff"/>
+                <path d="M32 42v10M26 52h12M32 16v8" stroke="#ff6b35" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M18 30c0 8 6 14 14 14s14-6 14-14" stroke="#ff6b35" stroke-width="2.5" stroke-linecap="round"/>
+                <path d="M8 20v4M4 22h8M52 20v4M48 22h8" stroke="#ffb38a" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+        </div>
+        <div class="vc-empty-title">创建你的专属音色</div>
+        <div class="vc-empty-sub">上传一段清晰语音，AI 将为你克隆出相似的声音，用于直播间话术播报</div>
+        <div class="vc-empty-tips">
+            <span>📢 建议录制 15~20 秒</span>
+            <span>🎧 环境安静、吐字清晰</span>
+            <span>📁 支持 WAV / MP3 / M4A，不超过 10MB</span>
+        </div>
+        <button class="btn btn-primary vc-empty-btn" onclick="openCreate()">＋ 创建音色</button>
+    </div>
+    {% endif %}
+</div>
+
+<!-- ========== 创建弹窗 ========== -->
+<div class="vc-mask" id="createMask">
+    <div class="vc-modal">
+        <div class="vc-modal-head">
+            <h3>创建音色</h3>
+            <button class="vc-modal-close" onclick="closeMask('createMask')">×</button>
+        </div>
+        <div class="vc-modal-body">
+            <label class="vc-label">音色名称<span class="vc-counter" id="vcCntLabel">0 / 20</span></label>
+            <input type="text" id="vcLabel" maxlength="20" placeholder="如：我的声音、店长音色"
+                   oninput="document.getElementById('vcCntLabel').textContent=this.value.length + ' / 20'">
+            <div class="hint">创建后将上传一段语音进行 AI 克隆训练。</div>
+        </div>
+        <div class="vc-modal-foot">
+            <button class="btn" onclick="closeMask('createMask')">取消</button>
+            <button class="btn btn-primary" onclick="doCreate()">创建</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========== 训练弹窗 ========== -->
+<div class="vc-mask" id="trainMask">
+    <div class="vc-modal">
+        <div class="vc-modal-head">
+            <h3>上传训练语音</h3>
+            <button class="vc-modal-close" onclick="closeMask('trainMask')">×</button>
+        </div>
+        <div class="vc-modal-body">
+            <div class="vc-train-name">音色：<b id="vcTrainLabel">-</b></div>
+            <div class="vc-upload-zone" id="vcUploadZone">
+                <input type="file" id="vcFile" accept=".wav,.mp3,.m4a,audio/wav,audio/mpeg,audio/mp4" hidden>
+                <div class="vc-upload-icon">📤</div>
+                <div class="vc-upload-title">点击选择音频文件</div>
+                <div class="vc-upload-sub">支持 WAV / MP3 / M4A，不超过 10MB</div>
+                <div class="vc-upload-file" id="vcUploadFile" style="display:none"></div>
+            </div>
+            <div class="vc-train-tips">
+                <div>📢 采样率需 ≥ 16KHz，建议时长 15~20 秒</div>
+                <div>🎧 请使用环境安静的清晰人声录音</div>
+            </div>
+            <div class="vc-train-progress" id="vcTrainProgress" style="display:none">
+                <div class="vc-spinner"></div>
+                <div class="vc-train-status" id="vcTrainStatus">正在上传并启动克隆训练…</div>
+            </div>
+        </div>
+        <div class="vc-modal-foot">
+            <button class="btn" onclick="closeMask('trainMask')">取消</button>
+            <button class="btn btn-primary" id="btnTrain" onclick="doTrain()">开始训练</button>
+        </div>
+    </div>
+</div>
+
+<script>
+var TRAIN_CID = 0;
+var TRAIN_FILE = null;
+
+function openCreate() {
+    document.getElementById('vcLabel').value = '';
+    document.getElementById('vcCntLabel').textContent = '0 / 20';
+    document.getElementById('createMask').classList.add('show');
+}
+
+function openTrain(cid, label) {
+    TRAIN_CID = cid;
+    TRAIN_FILE = null;
+    document.getElementById('vcTrainLabel').textContent = label;
+    document.getElementById('vcFile').value = '';
+    document.getElementById('vcUploadFile').style.display = 'none';
+    document.getElementById('vcUploadFile').textContent = '';
+    document.getElementById('vcTrainProgress').style.display = 'none';
+    document.getElementById('btnTrain').disabled = false;
+    document.getElementById('trainMask').classList.add('show');
+}
+
+function closeMask(id) { document.getElementById(id).classList.remove('show'); }
+
+function doCreate() {
+    var label = document.getElementById('vcLabel').value.trim();
+    if (!label) { alert('请先给音色起个名字'); return; }
+    if (label.length > 20) { alert('音色名称最多 20 个字'); return; }
+    fetch('/client/voice-clones', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: label }),
+    }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.ok) { alert(j.error || '创建失败'); return; }
+        location.reload();
+    }).catch(function (e) { alert('网络错误：' + e.message); });
+}
+
+// ---- 上传区交互 ----
+(function () {
+    var zone = document.getElementById('vcUploadZone');
+    var fileInput = document.getElementById('vcFile');
+    if (!zone || !fileInput) return;
+    zone.addEventListener('click', function () { fileInput.click(); });
+    zone.addEventListener('dragover', function (e) { e.preventDefault(); zone.classList.add('drag'); });
+    zone.addEventListener('dragleave', function () { zone.classList.remove('drag'); });
+    zone.addEventListener('drop', function (e) {
+        e.preventDefault();
+        zone.classList.remove('drag');
+        if (e.dataTransfer.files && e.dataTransfer.files.length) pickFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', function () {
+        if (fileInput.files && fileInput.files.length) pickFile(fileInput.files[0]);
+    });
+})();
+
+function pickFile(f) {
+    var ext = (f.name.split('.').pop() || '').toLowerCase();
+    if (['wav', 'mp3', 'm4a'].indexOf(ext) < 0) { alert('仅支持 WAV / MP3 / M4A 格式'); return; }
+    if (f.size > 10 * 1024 * 1024) { alert('文件超过 10MB，请压缩后重试'); return; }
+    TRAIN_FILE = f;
+    document.getElementById('vcUploadFile').textContent = '📎 ' + f.name + '（' + (f.size / 1024 / 1024).toFixed(2) + ' MB）';
+    document.getElementById('vcUploadFile').style.display = 'block';
+}
+
+function doTrain() {
+    if (!TRAIN_FILE) { alert('请先选择音频文件'); return; }
+    var btn = document.getElementById('btnTrain');
+    btn.disabled = true;
+    document.getElementById('vcTrainProgress').style.display = 'block';
+
+    var fd = new FormData();
+    fd.append('file', TRAIN_FILE);
+    fetch('/client/voice-clones/' + TRAIN_CID + '/train', {
+        method: 'POST', body: fd,
+    }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.ok) {
+            btn.disabled = false;
+            document.getElementById('vcTrainProgress').style.display = 'none';
+            alert(j.error || '上传失败');
+            return;
+        }
+        // 训练中：轮询直到 ready（mock 5 秒）
+        pollTrainStatus();
+    }).catch(function (e) {
+        btn.disabled = false;
+        document.getElementById('vcTrainProgress').style.display = 'none';
+        alert('网络错误：' + e.message);
+    });
+}
+
+function pollTrainStatus() {
+    fetch('/client/voice-clones/' + TRAIN_CID + '/status')
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            if (j.ok && j.status === 'ready') {
+                location.reload();
+            } else if (j.ok && j.status === 'training') {
+                document.getElementById('vcTrainStatus').textContent = '⏳ AI 正在学习你的声音，约需 5 秒…';
+                setTimeout(pollTrainStatus, 1500);
+            } else {
+                location.reload();
+            }
+        })
+        .catch(function () { setTimeout(pollTrainStatus, 2000); });
+}
+
+function delClone(cid, label) {
+    if (!confirm('确定删除音色「' + label + '」？删除后不可恢复。')) return;
+    fetch('/client/voice-clones/' + cid + '/delete', { method: 'POST' })
+        .then(function (r) { return r.json(); }).then(function (j) {
+            if (j.ok) location.reload();
+            else alert(j.error || '删除失败');
+        });
+}
+</script>
+{% endblock %}

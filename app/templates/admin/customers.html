@@ -1,0 +1,97 @@
+{% extends "admin/base.html" %}
+{% block title %}客户管理{% endblock %}
+{% block page_title %}客户管理{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>客户列表</h1>
+        <div class="desc">共 {{ customers|length }} 位客户</div>
+    </div>
+</div>
+
+{% if request.query_params.get('ok') == 'reset' %}
+<div class="alert alert-success">客户 #{{ request.query_params.get('cid') }} 密码已重置</div>
+{% endif %}
+{% if request.query_params.get('ok') == 'recharge' %}
+<div class="alert alert-success">客户 #{{ request.query_params.get('cid') }} 已充值 ¥{{ request.query_params.get('amount') }}，余额已到账</div>
+{% endif %}
+{% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+<style>
+.row-form { display:inline-flex; gap:4px; align-items:center; }
+.row-form input[type=text], .row-form input[type=number] { width:90px; padding:4px 8px; font-size:12px; border:1px solid var(--line); border-radius:6px; }
+.btn-xs { padding:4px 10px; font-size:12px; }
+</style>
+
+<div class="table-wrap">
+<table class="table">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>手机号</th>
+            <th>邮箱</th>
+            <th>昵称</th>
+            <th>余额</th>
+            <th>状态</th>
+            <th>算力 / 每日限时</th>
+            <th>注册时间</th>
+            <th>操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for c in customers %}
+        <tr>
+            <td>#{{ c.id }}</td>
+            <td><code>{{ c.phone }}</code></td>
+            <td class="muted">{{ c.email or '—' }}</td>
+            <td>{{ c.nickname or '—' }}</td>
+            <td class="money">¥ {{ "%.2f"|format(c.balance_cents / 100) }}</td>
+            <td><span class="tag tag-{{ 'active' if c.is_active else 'frozen' }}">{{ '正常' if c.is_active else '已冻结' }}</span></td>
+            <!-- 需求29：算力有效期 + 每日限时（限时 0=不限） -->
+            <td>
+                {% if c.compute_expires_at and now and c.compute_expires_at > now %}
+                <div style="font-size:12px">至 {{ c.compute_expires_at|localtime("%Y-%m-%d") }}</div>
+                {% else %}
+                <div class="muted" style="font-size:12px">未激活 / 已到期</div>
+                {% endif %}
+                <div class="muted" style="font-size:12px">
+                    {% if c.daily_live_limit_hours %}
+                    每天限 {{ c.daily_live_limit_hours }} 小时
+                    {% else %}每天不限时{% endif %}
+                </div>
+            </td>
+            <td class="muted">{{ c.created_at|localtime("%Y-%m-%d %H:%M") }}</td>
+            <td>
+                <form method="post" action="/cyw800/customers/{{ c.id }}/reset-password" class="row-form"
+                      onsubmit="return confirm('确认把客户 {{ c.phone }} 的密码重置为：' + this.new_password.value + '？')">
+                    <input type="text" name="new_password" placeholder="新密码(≥6位)" minlength="6" required>
+                    <button type="submit" class="btn btn-xs btn-primary">重置密码</button>
+                </form>
+                <form method="post" action="/cyw800/customers/{{ c.id }}/toggle-active" class="row-form">
+                    <button type="submit" class="btn btn-xs btn-{{ 'danger' if c.is_active else 'primary' }}">
+                        {{ '冻结' if c.is_active else '启用' }}
+                    </button>
+                </form>
+                <form method="post" action="/cyw800/customers/{{ c.id }}/recharge" class="row-form" style="margin-top:4px"
+                      onsubmit="return confirm('确认给客户 {{ c.phone }} 充值 ¥' + this.amount_yuan.value + '？')">
+                    <input type="number" name="amount_yuan" placeholder="金额(元)" min="0.01" step="0.01" required>
+                    <input type="text" name="note" placeholder="备注" style="width:80px">
+                    <button type="submit" class="btn btn-xs btn-primary">充值</button>
+                </form>
+                <!-- 需求29：直接调该客户每日直播限时（不改天数有效期） -->
+                <form method="post" action="/cyw800/customers/{{ c.id }}/daily-limit" class="row-form" style="margin-top:4px"
+                      onsubmit="return confirm('确认把客户 {{ c.phone }} 的每日直播限时设为 ' + this.daily_limit_hours.value + ' 小时？（0 = 不限时）')">
+                    <input type="number" name="daily_limit_hours" min="0" max="24"
+                           value="{{ c.daily_live_limit_hours or 0 }}" placeholder="小时" style="width:70px"
+                           title="0 = 不限时；1~24 = 每天最多可播小时数">
+                    <button type="submit" class="btn btn-xs">设每日限时</button>
+                </form>
+            </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="muted center">暂无客户</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "client/base.html" %}
+{% block title %}忘记密码{% endblock %}
+{% block content %}
+<div class="login-card">
+    <h1>找回密码</h1>
+    {% if ok %}<div class="alert alert-success">{{ ok }}</div>{% endif %}
+    {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+    <form method="post">
+        <label>注册时的手机号
+            <input type="tel" name="phone" value="{{ phone or '' }}" required pattern="[0-9]{11}" autofocus>
+        </label>
+        <label>注册时填写的邮箱
+            <input type="email" name="email" value="{{ email or '' }}" required>
+        </label>
+        <button type="submit" class="btn btn-primary btn-block">发送重置链接</button>
+        <p class="hint">想起密码了？<a href="/client/login">返回登录</a></p>
+    </form>
+</div>
+{% endblock %}

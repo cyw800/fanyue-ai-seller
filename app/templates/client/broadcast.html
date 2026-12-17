@@ -1,0 +1,983 @@
+{% extends "client/base.html" %}
+{% block title %}开播台{% endblock %}
+{% block crumb %}开播台{% endblock %}
+{% block content %}
+<style>
+/* ============ 开播台 Console（卖货机式：左设备 + 右操作区）2026-09-03 A-4 ============ */
+.bc-wrap{display:flex;gap:16px;align-items:flex-start}
+
+/* ---- 左：设备列表列 ---- */
+.bc-side{width:252px;min-width:252px;display:flex;flex-direction:column;gap:10px}
+.bc-side-title{font-size:13px;font-weight:700;color:var(--text-2);display:flex;align-items:center;justify-content:space-between;padding:0 2px}
+.bc-devlist{display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 220px);overflow-y:auto;padding-right:2px}
+.bc-dev{display:block;text-align:left;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer;font-family:inherit;transition:border-color .15s,box-shadow .15s;text-decoration:none}
+.bc-dev:hover{border-color:var(--primary)}
+.bc-dev.on{border-color:var(--primary);box-shadow:0 3px 12px rgba(255,107,53,.16)}
+.bc-dev-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.bc-dev-name{font-size:14px;font-weight:700;color:var(--text)}
+.bc-dev-room{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font-size:12px;color:var(--text-2);display:flex;align-items:center;gap:5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bc-add-dev{margin-top:2px;display:flex;align-items:center;justify-content:center;gap:6px;padding:9px;border:1px dashed var(--line);border-radius:12px;color:var(--text-3);font-size:13px;text-decoration:none;transition:color .15s,border-color .15s}
+.bc-add-dev:hover{color:var(--primary);border-color:var(--primary)}
+
+/* 状态徽章：直播中(橙脉冲)/待机(绿)/离线(灰)/禁用(红) */
+.bc-state{flex:none;display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.bc-state .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.bc-state.live{color:#ea580c;background:#fff1e6}
+.bc-state.live .dot{animation:bcPulse 1.2s ease-in-out infinite}
+.bc-state.live_idle{color:#d97706;background:#fef3c7}
+.bc-state.live_idle .dot{background:#d97706}
+/* av64v：auto 开着但设备主语音 WS 断(黑屏待机/离线)——导播开着却没在值守，警示紫。 */
+.bc-state.sleeping{color:#7c3aed;background:#f3effe}
+.bc-state.sleeping .dot{background:#7c3aed;animation:bcSleep 1.6s ease-in-out infinite}
+@keyframes bcSleep{0%,100%{opacity:1}50%{opacity:.3}}
+.bc-state.standby{color:#059669;background:#e7f6ef}
+.bc-state.offline{color:#64748b;background:#eef1f5}
+.bc-state.frozen{color:#dc2626;background:#fdecec}
+@keyframes bcPulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* ---- 右：操作区 ---- */
+.bc-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
+
+/* 顶部状态条 */
+.bc-head{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.bc-room{display:flex;align-items:center;gap:11px;min-width:0;flex:1}
+.bc-room-ico{width:42px;height:42px;border-radius:11px;background:var(--primary-light);display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
+.bc-room-sel-row{display:flex;align-items:center;gap:8px;min-width:0}
+.bc-room-label{font-size:13px;color:var(--text-3);flex:none;font-weight:600}
+.bc-room-sel{max-width:100%;min-width:200px;padding:7px 30px 7px 12px;border:1px solid var(--line);border-radius:9px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2390a0b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat right 10px center;color:var(--text);font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;appearance:none;-webkit-appearance:none;outline:none;transition:border-color .15s}
+.bc-room-sel:hover{border-color:var(--primary)}
+.bc-room-sel:focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-light)}
+.bc-room-sel:disabled{opacity:.6;cursor:not-allowed}
+.bc-room-sub{margin-top:4px;font-size:12px;color:var(--text-3)}
+.bc-stats{display:flex;gap:6px;flex:none;flex-wrap:wrap}
+.bc-stat{min-width:62px;text-align:center;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:#fafbfc}
+.bc-stat-num{font-size:17px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
+.bc-stat-lbl{margin-top:1px;font-size:11px;color:var(--text-3)}
+
+/* 控制按钮区 */
+.bc-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.bc-btn{display:inline-flex;align-items:center;gap:7px;padding:9px 15px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--text);font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;transition:all .15s}
+.bc-btn:hover{border-color:var(--primary);color:var(--primary)}
+.bc-btn:disabled{opacity:.5;cursor:not-allowed}
+.bc-btn.bc-go{background:var(--primary-grad);border-color:transparent;color:#fff;padding:11px 22px;font-size:15px;box-shadow:0 4px 14px rgba(255,107,53,.3)}
+.bc-btn.bc-go.stop{background:linear-gradient(135deg,#ef4444,#dc2626);box-shadow:0 4px 14px rgba(239,68,68,.3)}
+.bc-btn.bc-pause.on{background:#059669;border-color:transparent;color:#fff;box-shadow:0 3px 10px rgba(5,150,105,.25)}
+.bc-mini-tag{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--text-2);font-weight:600;cursor:pointer;user-select:none}
+.bc-switch{position:relative;width:40px;height:22px;border-radius:999px;background:#cbd5e1;cursor:pointer;flex:none;border:none;transition:background .18s;padding:0}
+.bc-switch::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .18s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.bc-switch.on{background:var(--primary)}
+.bc-switch.on::after{left:21px}
+
+/* ---- av78 选品开播卡片 ---- */
+.bc-product-card{padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.bc-product-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.bc-product-title{font-size:15px;font-weight:800;color:var(--text);display:inline-flex;align-items:center;gap:8px}
+.bc-product-mode{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--primary-light);color:var(--primary-dark)}
+.bc-product-link{font-size:12px;color:var(--text-3);text-decoration:none;font-weight:600}
+.bc-product-link:hover{color:var(--primary)}
+.bc-product-sub{margin:5px 0 2px;font-size:12px;color:var(--text-3);line-height:1.5}
+/* ---- av79 本场销售模式自选（不跟随话术配置，开播前自定讲什么类型）---- */
+.bc-mode-row{display:flex;gap:6px;margin:8px 0 2px;flex-wrap:wrap}
+.bc-mode-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;font-size:12.5px;font-weight:700;
+  border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--text-2);cursor:pointer;
+  user-select:none;transition:all .15s;font-family:inherit}
+.bc-mode-btn:hover{border-color:var(--primary);color:var(--primary-dark)}
+.bc-mode-btn.on{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 2px 6px rgba(var(--primary-rgb,2,132,199),.3)}
+.bc-product-tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+.bc-prod-chip{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;cursor:pointer;user-select:none;transition:all .15s;font-family:inherit}
+.bc-prod-chip:hover{border-color:var(--primary)}
+.bc-prod-chip.on{border-color:var(--primary);background:var(--primary-light);color:var(--primary-dark);font-weight:700}
+.bc-prod-chip .box{width:15px;height:15px;border-radius:4px;border:1.5px solid #cbd5e1;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:11px;color:#fff;background:#fff;transition:all .12s}
+.bc-prod-chip.on .box{background:var(--primary);border-color:var(--primary)}
+.bc-prod-chip .pname{font-size:13px;font-weight:600;color:var(--text)}
+.bc-prod-chip .pmeta{font-size:11px;color:var(--text-3);font-weight:600}
+.bc-prod-chip.missing{opacity:.45;cursor:not-allowed;border-style:dashed}
+.bc-product-empty{font-size:12px;color:var(--text-3)}
+.bc-product-note{margin-top:8px;font-size:12px;color:#059669;line-height:1.6;display:none}
+.bc-product-note.show{display:block}
+.bc-product-card.live .bc-prod-chip{cursor:not-allowed;opacity:.6}
+
+/* 消息流区 */
+.bc-stream-card{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}
+.bc-tabs{display:flex;align-items:center;gap:2px;padding:6px 10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.bc-tab{display:inline-flex;align-items:center;gap:5px;padding:9px 12px;font-size:13px;border:none;background:transparent;color:var(--text-2);cursor:pointer;font-family:inherit;border-bottom:2px solid transparent;margin-bottom:-1px;font-weight:600}
+.bc-tab small{background:#eef1f5;color:var(--text-2);border-radius:999px;padding:0 7px;font-size:11px;font-weight:700;min-width:15px;text-align:center}
+.bc-tab.active{color:var(--primary);border-bottom-color:var(--primary)}
+.bc-tab.active small{background:var(--primary-light);color:var(--primary-dark)}
+.bc-tabs-spacer{flex:1}
+.bc-pausescroll{display:inline-flex;align-items:center;gap:6px;margin:0 8px 4px 0;font-size:12px;color:var(--text-3);cursor:pointer;user-select:none;background:none;border:none;font-family:inherit;font-weight:600}
+.bc-pausescroll:hover{color:var(--text-2)}
+.bc-pausescroll.paused{color:#dc2626}
+.bc-stream{height:360px;overflow-y:auto;padding:8px 14px;background:#fbfcfd}
+.bc-msg{display:flex;gap:10px;padding:9px 2px;border-bottom:1px solid #eef1f5;align-items:flex-start}
+.bc-msg:last-child{border-bottom:0}
+.bc-msg-av{flex:none;width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;margin-top:1px}
+.bc-msg-main{flex:1;min-width:0}
+.bc-msg-top{display:flex;align-items:baseline;gap:8px}
+.bc-msg-nick{font-size:13px;font-weight:700;color:var(--text)}
+.bc-msg-time{margin-left:auto;font-size:11px;color:var(--text-3);flex:none;white-space:nowrap}
+.bc-msg-body{margin-top:3px;font-size:13px;color:var(--text);line-height:1.5;word-break:break-word}
+.bc-tag{display:inline-block;flex:none;font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px}
+.bc-empty{padding:44px 0;text-align:center;color:var(--text-3);font-size:13px}
+.bc-ai-reply{margin-top:6px;padding:5px 9px;background:var(--primary-light);color:var(--primary-dark);border-radius:8px;font-size:12px;line-height:1.5}
+.bc-tag.gift{background:#fff6e5;color:#d97706}
+.bc-tag.follow{background:#e7f6ef;color:#059669}
+.bc-tag.enter{background:#e7eefb;color:#2563eb}
+.bc-tag.like{background:#fbe7f6;color:#db2777}
+.bc-tag.system{background:#eef2ff;color:#4f46e5}
+/* av64c director（导播/轮播自播）：AI 主播自动话术，用品牌橙整行浅底高亮 + 橙导播标签 */
+.bc-tag.director{background:#ffe6da;color:#e8541f}
+.bc-msg-director{background:#fff3ec;border-left:3px solid #ff6b35;border-radius:8px;padding:9px 12px;margin:4px 0}
+
+/* 底部手动指挥 */
+.bc-command{padding:13px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.bc-cmd-title{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:var(--text)}
+.bc-cmd-hint{font-size:12px;color:var(--text-3);margin-top:4px}
+.bc-cmd-row{display:flex;gap:8px;margin-top:9px}
+.bc-cmd-input{flex:1;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:14px;font-family:inherit;color:var(--text);background:#fff}
+.bc-cmd-input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(255,107,53,.12)}
+.bc-cmd-status{font-size:12px;margin-top:6px;min-height:16px}
+.bc-quick{margin-top:9px;display:flex;flex-wrap:wrap;gap:6px}
+.bc-chip{font-size:12px;padding:5px 11px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--text-2);cursor:pointer;transition:all .15s;font-family:inherit}
+.bc-chip:hover{border-color:var(--primary);color:var(--primary);background:var(--primary-light)}
+
+@media (max-width: 960px){
+  .bc-wrap{flex-direction:column}
+  .bc-side{width:100%;min-width:0}
+  .bc-devlist{flex-direction:row;overflow-x:auto;max-height:none}
+  .bc-dev{min-width:200px}
+}
+</style>
+
+{% if not active_dev %}
+<div class="alert alert-warning">你还没绑定设备，<a href="/client/bind-device">立即绑定</a>后才能开播。</div>
+{% else %}
+
+<div class="bc-wrap">
+
+  <!-- ========== 左：设备列表 ========== -->
+  <div class="bc-side">
+    <div class="bc-side-title">📟 我的设备</div>
+    <div class="bc-devlist" id="bcDevList">
+      {% for d in dev_rows %}
+      <a class="bc-dev{% if d.id == active_dev.id %} on{% endif %}"
+         href="/client/broadcast?device_id={{ d.id }}"
+         data-device-id="{{ d.id }}" data-live-mode="{{ d.live_mode }}"
+         title="{{ d.device_id }} · {{ d.state_label }}">
+        <div class="bc-dev-top">
+          <span class="bc-dev-name">{{ d.device_id }}</span>
+          <span class="bc-state {{ d.state }}" id="bcDevState_{{ d.id }}"><span class="dot"></span><span class="lbl">{{ d.state_label }}</span></span>
+        </div>
+        <div class="bc-dev-room">🏠 {{ d.room_label }}</div>
+      </a>
+      {% endfor %}
+    </div>
+    <a class="bc-add-dev" href="/client/bind-device">＋ 绑定新设备</a>
+  </div>
+
+  <!-- ========== 右：操作区 ========== -->
+  <div class="bc-main">
+
+    <!-- 顶部状态条 -->
+    <div class="bc-head">
+      <div class="bc-room">
+        <div class="bc-room-ico">🎬</div>
+        <div style="min-width:0;flex:1">
+          {% if rooms %}
+          <div class="bc-room-sel-row">
+            <span class="bc-room-label">直播间</span>
+            <select id="bcRoomSel" class="bc-room-sel" onchange="bcRoomPick(true)"
+                    {% if active_dev.live_mode == 'auto' %}disabled{% endif %}
+                    title="可选：选择这台设备下次开播要去的直播间，点「启动导播」时生效；不选也能开播">
+              <option value="0"{% if not cur_room %} selected{% endif %}>不绑定直播间（可直接开播）</option>
+              {% for r in rooms %}
+              {# ★ av113：别的设备已占用的直播间置灰不可选（同一直播间同时只能一台设备绑） #}
+              <option value="{{ r.id }}"{% if cur_room and r.id == cur_room.id %} selected{% endif %}
+                      {% if r.busy_device %}disabled data-busy="{{ r.busy_device }}"{% endif %}>
+                {{ r.room_name }}({{ r.room_number }}){% if r.busy_device %} — 设备 {{ r.busy_device }} 使用中{% endif %}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="bc-room-sub" id="bcRoomSub">
+            {%- if cur_room %}{{ cur_room.platform_label }} · 房间号 {{ cur_room.room_number }}
+            {%- elif active_dev.live_url %}{{ active_dev.live_url }}
+            {%- else %}可选：不选也能直接开播，弹幕走本机采集设置{% endif %}
+          </div>
+          {% else %}
+          <div class="bc-room-name">
+            {% if active_dev.live_url %}直播间 {{ active_dev.live_room_id or '' }}
+            {% else %}未绑定直播间（可选）{% endif %}
+          </div>
+          <div class="bc-room-sub">
+            {% if active_dev.live_url %}{{ active_dev.live_url }}
+            {% else %}不绑也能开播；<a href="/client/rooms">去直播间管理选一个</a>可让弹幕自动跟随{% endif %}
+          </div>
+          {% endif %}
+        </div>
+      </div>
+      <span class="bc-state {% if active_dev and active_dev.live_mode == 'auto' %}{{ active_console.state if active_console else 'live_idle' }}{% else %}offline{% endif %}" id="bcHeadState" style="flex:none"><span class="dot"></span><span id="bcHeadStateTxt">{% if active_dev and active_dev.live_mode == 'auto' %}{{ active_console.state_label if active_console else '开播中·待机' }}{% else %}未直播{% endif %}</span></span>
+      <div class="bc-stats">
+        <div class="bc-stat"><div class="bc-stat-num" id="bcDuration">—</div><div class="bc-stat-lbl">已开播</div></div>
+        <div class="bc-stat"><div class="bc-stat-num" id="bcBarrageCount">0</div><div class="bc-stat-lbl">弹幕</div></div>
+        <div class="bc-stat"><div class="bc-stat-num" id="bcReplyCount">0</div><div class="bc-stat-lbl">AI 回复</div></div>
+        <div class="bc-stat"><div class="bc-stat-num" id="bcGiftCount">0</div><div class="bc-stat-lbl">礼物</div></div>
+      </div>
+    </div>
+
+    <!-- 控制区 -->
+    <div class="bc-ctl">
+      <button id="bcGoBtn" class="bc-btn bc-go" onclick="bcToggleLive()">▶ 启动导播</button>
+      <button id="bcPauseBtn" class="bc-btn bc-pause{% if active_dev.live_paused %} on{% endif %}"
+              onclick="bcTogglePause()" {% if active_dev.live_mode != 'auto' %}disabled{% endif %}>
+        {% if active_dev.live_paused %}▶ 恢复播报{% else %}⏸ 暂停播报{% endif %}
+      </button>
+      <span class="bc-mini-tag" title="直播间空闲一段时间自动讲品，避免冷场。需要先在话术配置里选好轮播商品">
+        🧊 防冷场
+        <span class="bc-switch{% if active_dev.anti_cold_enabled %} on{% endif %}" id="bcAntiCold" onclick="bcToggleAntiCold()"></span>
+      </span>
+      <span class="bc-mini-tag" title="屏蔽外界现场声被识别应答：设备麦克风拾到的人声不再触发小智接话（防烧钱抢话）。开启后仍可用唤醒词「你好小智」或下方手动播报触发">
+        🖐 人工唤醒
+        <span class="bc-switch{% if active_dev.manual_wake %} on{% endif %}" id="bcManualWake" onclick="bcToggleManualWake()"></span>
+      </span>
+      <span class="muted" id="bcCtlMsg" style="font-size:12px"></span>
+    </div>
+
+    <!-- av78 选品开播：本场上架商品（启动导播前从商品库勾选，可多选，整套配置跟随；启动后只讲选中商品，根治串品） -->
+    <div class="bc-product-card" id="bcProductCard">
+      <div class="bc-product-head">
+        <div class="bc-product-title">🛍️ 本场要讲什么<span class="bc-product-mode" id="bcModeTag"></span></div>
+        <a class="bc-product-link" href="/client/products" title="先在商品库把要卖的商品配置好（生成话术并保存到商品库）">去商品库管理 ➜</a>
+      </div>
+      <!-- av79 本场销售模式自选（不写死跟随话术配置；点某个模式后该类型商品才可选） -->
+      <div class="bc-mode-row" id="bcModeRow">
+        <button type="button" class="bc-mode-btn" data-mode="retail" onclick="bcPickMode('retail')">🛒 商品零售</button>
+        <button type="button" class="bc-mode-btn" data-mode="local" onclick="bcPickMode('local')">🏪 本地服务</button>
+        <button type="button" class="bc-mode-btn" data-mode="no_product" onclick="bcPickMode('no_product')">💬 无商品</button>
+      </div>
+      <div class="bc-product-sub" id="bcProductSub"></div>
+      <div class="bc-product-tags" id="bcProductTags"><!-- 商品 chips 由 JS 渲染 -->
+        <span class="bc-product-empty">正在加载商品库…</span>
+      </div>
+      <div class="bc-product-note" id="bcProductNote"></div>
+    </div>
+
+    <!-- 消息流 -->
+    <div class="bc-stream-card">
+      <!-- 参考站卖货机同款：单条统一消息流（弹幕/进场/关注/礼物/点赞/系统混排），
+           不分 tab 不清屏，客户端累积保留最近消息；历史场次在「历史直播记录」页回看 -->
+      <div class="bc-tabs">
+        <button class="bc-tab active" style="cursor:default">📡 实时消息流</button>
+        <div class="bc-tabs-spacer"></div>
+        <a class="bc-pausescroll" href="/client/data-center?device_id={{ active_dev.id if active_dev else '' }}"
+           title="每场直播的弹幕/回复汇总与导出可在数据中心回看（对应参考站·直播记录）">📁 历史直播记录</a>
+        <button class="bc-pausescroll" id="bcPauseScroll" onclick="bcToggleScroll()">⏸ 暂停滚动</button>
+      </div>
+      <div class="bc-stream" id="bcStream">
+        <p class="bc-empty" id="bcEmpty">未开播，启动导播后观众消息会实时显示在这里。</p>
+      </div>
+    </div>
+
+    <!-- 底部：手动指挥 + 快捷语 -->
+    <div class="bc-command">
+      <div class="bc-cmd-title">🎙️ 手动指挥（老板说）</div>
+      <div class="bc-cmd-hint">直播中主播想插话时用。可当场让设备播报任意一句，暂停播报时也能说。</div>
+      <div class="bc-cmd-row">
+        <input class="bc-cmd-input" id="bcCmdInput" maxlength="200"
+               placeholder="输入想对观众说的话，回车或点播报，如：家人们今天全场九折快下单！">
+        <button class="bc-btn bc-go" id="bcSayBtn" onclick="bcBossSay()">📣 立即播报</button>
+      </div>
+      <div class="bc-quick" id="bcQuick"></div>
+      <div class="bc-cmd-status" id="bcCmdStatus"></div>
+    </div>
+  </div>
+</div>
+
+{% endif %}
+
+<script>
+/* ============ 开播台 console JS（卖货机式）2026-09-03 A-4 ============ */
+(function () {
+  'use strict';
+  // 初始态（服务端渲染）
+  var ACTIVE_ID = {{ active_dev.id if active_dev else 0 }};
+  var LIVE_MODE = '{{ (active_dev.live_mode if active_dev else '')|e }}';       // auto / off
+  var INIT_PAUSED = {{ 'true' if (active_dev and active_dev.live_paused) else 'false' }};
+  var INIT_ANTICOLD = {{ 'true' if (active_dev and active_dev.anti_cold_enabled) else 'false' }};
+  var INIT_MANUALWAKE = {{ 'true' if (active_dev and active_dev.manual_wake) else 'false' }};
+  var ROOM_SUB_MAP = {};
+  // ★ av113：busy=被别的设备占用的设备号（空串=可用），前端据此提示/拦截
+  {% for r in rooms %}ROOM_SUB_MAP['{{ r.id }}'] = {platform_label: {{ r.platform_label|tojson }}, room_number: {{ r.room_number|tojson }}, room_name: {{ r.room_name|tojson }}, busy: {{ r.busy_device|tojson }}};
+  {% endfor %}
+
+  // av78 选品开播：商品库商品 + 当前设备已勾选的本场上架商品 + 销售模式
+  var PRODUCTS = {{ products | tojson }};
+  var CUR_LIVE_IDS = ({{ (active_dev.live_product_ids if active_dev and active_dev.live_product_ids else '') | tojson }} || '').toString().split(',').map(function (s) { return parseInt(s, 10); }).filter(function (n) { return !isNaN(n) && n > 0; });
+  var CUR_SALES_MODE = '{{ (active_dev.sales_mode if active_dev else 'retail') | e }}';
+  var MODE_NAMES = { retail: '商品零售', local: '本地服务', no_product: '无商品' };
+  var MODE_NEEDS_PRODUCT = { retail: 1, local: 1, no_product: 0 };   // av79：哪些模式开播前必须选商品
+  var CUR_LIVE_IDS_CHANGED = false;   // 前端记忆本次改动（仅展示；真正生效仍以点「启动导播」提交为准）
+  var MODE_TOUCHED = false;           // av79：用户本场是否主动改过销售模式（改到要卖货的模式却没选商品 → 启动时提示）
+  // ★ av113：页面上「当前已生效的直播间」，用于判断客户是否真的换了房间。
+  //   换了 → 清空本场商品并强制重选（一个直播间卖什么货跟着直播间走）。
+  //   null = 页面尚无基准（首次渲染前），避免开局误清空。
+  var CUR_ROOM_REF = {{ (cur_room.id if cur_room else 0) | tojson }};
+
+  var POLL_MS = 3000;
+  var scrollPaused = false;
+  var seen = {};              // 已渲染消息去重（全类型统一键 type:id，参考站同款单流累积）
+  var gotMsgs = false;        // 是否已收到过消息（控制空态提示显隐）
+  var MAX_STREAM = 500, TRIM_TO = 300;   // 参考站：消息流超过 500 条裁到最近 300 条
+  var timer = null;
+
+  var QuickPhrases = ['欢迎新朋友进入直播间！',
+    '家人们有喜欢的可以直接扣 1，主播马上安排',
+    '今天优惠力度很大，喜欢的抓紧下单别错过',
+    '主播正在讲解，有问题随时打在公屏上',
+    '下单的家人稍等，客服正在加急发货'];
+
+
+  /* ---------- DOM 快捷引用 ---------- */
+  function $id(x) { return document.getElementById(x); }
+  var streamEl = $id('bcStream');
+
+  function isLive() { return LIVE_MODE === 'auto'; }
+  /* 服务器存 UTC（datetime.utcnow，同 main.py localtime 过滤器约定）。
+     isoformat 无时区标记，须显式按 UTC 解析，浏览器才显示北京时间 */
+  function parseUTC(s) {
+    if (!s) return null;
+    if (typeof s === 'string' && !/[Zz]$|[+\-]\d{2}:?\d{2}$/.test(s)) {
+      var t = s.replace(' ', 'T').replace(/(\.\d{3})\d+$/, '$1');
+      var d = new Date(t + 'Z');
+      return isNaN(d) ? null : d;
+    }
+    var d2 = new Date(s);
+    return isNaN(d2) ? null : d2;
+  }
+  function fmtTime(iso) {
+    var d = parseUTC(iso);
+    if (!d) return '';
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  function fmtDur(isoStart) {
+    var d = parseUTC(isoStart);
+    if (!d) return '—';
+    var s = Math.max(0, (Date.now() - d.getTime()) / 1000);
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.floor(s % 60);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(h) + ':' + p(m) + ':' + p(sec);
+  }
+  function esc(t) {
+    return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  /* ---------- 快捷语渲染 ---------- */
+  function renderQuick() {
+    var box = $id('bcQuick');
+    if (!box) return;
+    box.innerHTML = '';
+    QuickPhrases.forEach(function (q) {
+      var c = document.createElement('button');
+      c.className = 'bc-chip';
+      c.textContent = q;
+      c.onclick = function () {
+        var inp = $id('bcCmdInput');
+        if (inp) { inp.value = q; inp.focus(); }
+      };
+      box.appendChild(c);
+    });
+  }
+
+  /* ---------- 消息渲染（按类型图标/色） ---------- */
+  var TYPE_META = {
+    director: { icon: '🎙️', tag: '导播', cls: 'director' },
+    barrage:  { icon: '💬', tag: '弹幕', cls: 'barrage' },
+    gift:     { icon: '🎁', tag: '礼物', cls: 'gift' },
+    enter:    { icon: '👋', tag: '进入', cls: 'enter' },
+    follow:   { icon: '⭐', tag: '关注', cls: 'follow' },
+    like:     { icon: '❤️', tag: '点赞', cls: 'like' },
+    system:   { icon: '📢', tag: '系统', cls: 'system' }
+  };
+
+  function msgEl(row, type) {
+    var meta = TYPE_META[type] || TYPE_META.barrage;
+    var wrap = document.createElement('div');
+    // av64c director：参考站同款 .msg-item.msg-director 整行浅底高亮，标识为导播系统自播行
+    wrap.className = 'bc-msg' + (type === 'director' ? ' bc-msg-director' : '');
+
+    var av = document.createElement('div');
+    av.className = 'bc-msg-av';
+    av.textContent = meta.icon;
+    av.style.background = type === 'director' ? '#ffe6da'
+      : type === 'system' ? '#eef2ff'
+      : type === 'gift' ? '#fff6e5'
+      : type === 'enter' ? '#e7eefb'
+      : type === 'follow' ? '#e7f6ef'
+      : type === 'like' ? '#fbe7f6'
+      : '#eef1f5';
+
+    var main = document.createElement('div');
+    main.className = 'bc-msg-main';
+    var top = document.createElement('div');
+    top.className = 'bc-msg-top';
+    var tag = document.createElement('span');
+    tag.className = 'bc-tag ' + meta.cls;
+    tag.textContent = meta.tag;
+    var nick = document.createElement('span');
+    nick.className = 'bc-msg-nick';
+    // av64c director（导播/轮播系统自播）：对齐参考站"导播推送无观众昵称"语义，
+    // 但保留来源标识（AI=智能导播话术 / 轮播=商品轮播）方便用户分辨播报来源。
+    nick.textContent = type === 'director'
+      ? (row.nick === '轮播' ? '商品轮播' : '智能导播')
+      : (row.nick || '匿名');
+    var tm = document.createElement('span');
+    tm.className = 'bc-msg-time';
+    tm.textContent = fmtTime(row.created_at);
+    top.appendChild(tag); top.appendChild(nick); top.appendChild(tm);
+
+    var body = document.createElement('div');
+    body.className = 'bc-msg-body';
+    body.textContent = row.content || '';
+
+    // 礼物带金额（分 → 元）
+    if (type === 'gift' && row.amount_cents) {
+      body.textContent += '  ' + (row.amount_cents / 100) + '元';
+    }
+
+    main.appendChild(top); main.appendChild(body);
+
+    // AI 回复气泡（弹幕内嵌）
+    if (row.replies && row.replies.length) {
+      row.replies.forEach(function (r) {
+        var rb = document.createElement('div');
+        rb.className = 'bc-ai-reply';
+        rb.textContent = '🤖 ' + (r.content || '');
+        main.appendChild(rb);
+      });
+    }
+    wrap.appendChild(av); wrap.appendChild(main);
+    return wrap;
+  }
+
+  /* 参考站卖货机同款：六类消息合并成一条统一消息流，按时间升序插入，
+     客户端只做去重与累积，绝不清屏；超过 MAX_STREAM 裁掉最旧的（保留最近 TRIM_TO 条）。 */
+  var STREAM_SOURCES = { director: 'directors', barrage: 'barrages', gift: 'gifts', enter: 'enters',
+                         follow: 'follows', like: 'likes', system: 'systems' };
+  function mergeRows(j) {
+    var all = [];
+    Object.keys(STREAM_SOURCES).forEach(function (type) {
+      (j[STREAM_SOURCES[type]] || []).forEach(function (row) {
+        if (!row || row.id == null || seen[type + ':' + row.id]) return;
+        seen[type + ':' + row.id] = 1;
+        all.push({ row: row, type: type });
+      });
+    });
+    all.sort(function (a, b) {
+      var da = parseUTC(a.row.created_at), db2 = parseUTC(b.row.created_at);
+      var ta = da ? da.getTime() : 0;
+      var tb = db2 ? db2.getTime() : 0;
+      return ta - tb;
+    });
+    return all;
+  }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  /* ---------- 顶部统计 & 控制条同步 ---------- */
+  function syncHead(d) {
+    $id('bcDuration').textContent = fmtDur(d.live_started_at);
+    $id('bcBarrageCount').textContent = d.barrage_count || 0;
+    $id('bcReplyCount').textContent = d.reply_count || 0;
+    $id('bcGiftCount').textContent = d.gift_count || 0;
+
+    var st = $id('bcHeadState'), stTxt = $id('bcHeadStateTxt');
+    if (st && stTxt) {
+      // 口播态细分：speaking=正在口播(直播中) / standby=开播中等弹幕 / off=未直播
+      // av64v：auto 开着但设备主语音 WS 断 → 顶部也如实显示"待机·上线自动开场/设备离线"。
+      var live = d.live_mode === 'auto';
+      if (live && d.voice_online === false) {
+        if (d.online === false) {
+          st.className = 'bc-state offline'; stTxt.textContent = '设备离线';
+        } else {
+          st.className = 'bc-state sleeping'; stTxt.textContent = '待机 · 上线自动开场';
+        }
+      } else {
+        var ss = d.speak_state || (live ? 'standby' : 'off');
+        if (ss === 'speaking') { st.className = 'bc-state live'; stTxt.textContent = '直播中'; }
+        else if (ss === 'standby') { st.className = 'bc-state live_idle'; stTxt.textContent = '开播中 · 待机'; }
+        else { st.className = 'bc-state offline'; stTxt.textContent = '未直播'; }
+      }
+    }
+    // 直播间由顶部下拉承载（bcRoomSel）。下拉在开播中锁定为设备当前绑定房，禁止误切，
+    // 这里只在直播态变化时同步 enable/disable 并回填副标题。
+    var sel = $id('bcRoomSel');
+    if (sel) {
+      var live = d.live_mode === 'auto';
+      if (live !== sel.disabled) sel.disabled = live;
+    }
+  }
+
+  function syncControls(d) {
+    var go = $id('bcGoBtn');
+    if (go) {
+      if (d.live_mode === 'auto') {
+        go.textContent = '⏹ 停止导播';
+        go.className = 'bc-btn bc-go stop';
+      } else {
+        go.textContent = '▶ 启动导播';
+        go.className = 'bc-btn bc-go';
+      }
+    }
+    var pb = $id('bcPauseBtn');
+    if (pb) {
+      pb.disabled = d.live_mode !== 'auto';
+      if (d.paused) { pb.textContent = '▶ 恢复播报'; pb.classList.add('on'); }
+      else { pb.textContent = '⏸ 暂停播报'; pb.classList.remove('on'); }
+    }
+    var cold = $id('bcAntiCold');
+    if (cold) cold.classList.toggle('on', !!d.anti_cold);
+    var mw = $id('bcManualWake');
+    if (mw) mw.classList.toggle('on', !!d.manual_wake);
+  }
+
+  /* ---------- 左侧设备徽标随口播态同步（直播中 ⇄ 开播中待机 动态切换） ---------- */
+  function syncDevState(d) {
+    var row = document.querySelector('.bc-dev[data-device-id="' + ACTIVE_ID + '"]');
+    if (!row) return;
+    var st = row.querySelector('.bc-state'), lbl = st ? st.querySelector('.lbl') : null;
+    if (!st) return;
+    var live = d.live_mode || (LIVE_MODE || 'off');
+    if (live !== 'auto') {
+      // 未直播：按设备真实在线态显示（av62 修"拔电不显示离线"）。
+      //   d.online 由 /broadcast/stream 基于内存 registry 返回：false=设备 WS 已断连(拔电/断网)。
+      row.setAttribute('data-live-mode', 'off');
+      if (d.online === false) {
+        st.className = 'bc-state offline';
+        if (lbl) lbl.textContent = '离线';
+      } else {
+        st.className = 'bc-state standby';
+        if (lbl) lbl.textContent = '待机·在线';
+      }
+      return;
+    }
+    row.setAttribute('data-live-mode', 'auto');
+    // av64v：auto 开着但设备主语音 WS 断(黑屏待机/断电) → 不假装"开播中·待机"，
+    // 改为如实显示"待机·上线自动开场"(仅控制通道在=插电睡) / "设备离线"(全断)。
+    var ss = d.speak_state || 'standby';
+    if (d.voice_online === false) {
+      if (d.online === false) {
+        st.className = 'bc-state offline';
+        if (lbl) lbl.textContent = '设备离线';
+      } else {
+        st.className = 'bc-state sleeping';
+        if (lbl) lbl.textContent = '待机·上线自动开场';
+      }
+    } else if (ss === 'speaking') {
+      st.className = 'bc-state live';
+      if (lbl) lbl.textContent = '直播中';
+    } else {
+      st.className = 'bc-state live_idle';
+      if (lbl) lbl.textContent = '开播中·待机';
+    }
+  }
+
+  /* ---------- 轮询 ---------- */
+  function poll() {
+    if (!ACTIVE_ID) return;
+    fetch('/client/broadcast/stream?device_id=' + ACTIVE_ID, { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j.ok) return;
+        LIVE_MODE = j.live_mode || LIVE_MODE;
+        syncHead(j);
+        syncDevState(j);
+        syncControls(j);
+        // 参考站同款：统一消息流累积渲染，不清屏、不切 tab
+        var items = mergeRows(j);
+        var emptyEl = $id('bcEmpty');
+        if (items.length) {
+          gotMsgs = true;
+          if (emptyEl && emptyEl.parentNode) emptyEl.parentNode.removeChild(emptyEl);
+          items.forEach(function (it) { streamEl.appendChild(msgEl(it.row, it.type)); });
+          // 超上限裁掉最旧消息（参考站：>500 裁到最近 300）
+          while (streamEl.children.length > MAX_STREAM) {
+            streamEl.removeChild(streamEl.firstChild);
+          }
+          if (!scrollPaused) streamEl.scrollTop = streamEl.scrollHeight;
+        }
+        if (emptyEl && !gotMsgs) {
+          emptyEl.textContent = isLive()
+            ? '已接入实时消息流，等待观众互动…'
+            : '未开播，启动导播后观众消息会实时显示在这里。';
+        }
+      })
+      .catch(function () { /* 网络抖动忽略，下轮重试 */ });
+  }
+
+  /* ---------- 滚动暂停 ---------- */
+  function bcToggleScroll() {
+    scrollPaused = !scrollPaused;
+    var b = $id('bcPauseScroll');
+    if (b) {
+      b.textContent = scrollPaused ? '▶ 恢复滚动' : '⏸ 暂停滚动';
+      b.classList.toggle('paused', scrollPaused);
+    }
+  }
+
+  /* ---------- 启动 / 停止 ---------- */
+  function postForm(url, data) {
+    var fd = new FormData();
+    Object.keys(data).forEach(function (k) { fd.append(k, data[k]); });
+    return fetch(url, { method: 'POST', body: fd, cache: 'no-store' });
+  }
+  function bcToggleLive() {
+    if (!ACTIVE_ID) return;
+    var act = isLive();
+    if (act && !confirm('确定停止导播并下播？')) return;
+    var btn = $id('bcGoBtn');
+    if (btn) btn.disabled = true;
+    // 启动导播时把下拉当前选中的直播间一并提交：后端据此（若与设备当前绑定不同）切绑后开播，
+    // 完全对齐参考站"选下拉只记忆、点启动导播才真正切绑生效"。
+    var body = { device_id: ACTIVE_ID };
+    if (!act) {
+      var sel = $id('bcRoomSel');
+      // ★ av107：下拉值 0 = 「不绑定直播间」→ 不提交 room_id，后端保持设备现状直接开播
+      if (sel && sel.value && sel.value !== '0') body.room_id = sel.value;
+      // ★ av113：换直播间后必须先重选商品，否则「换房间还在讲上一间的货」。
+      //   客户已明确要求：换直播间就需要重新选择要播的商品。
+      if (sel && String(sel.value) !== String(CUR_ROOM_REF) && CUR_ROOM_REF !== null
+          && !CUR_LIVE_IDS.length) {
+        alert('已切换直播间，请先勾选这个直播间要卖的商品，再点「启动导播」。\n'
+          + '（如果没有想要卖的商品，可切到「无商品」直接开播聊天互动）');
+        if (btn) btn.disabled = false;
+        return;
+      }
+      // av79 本场销售模式：随启动提交。若用户本场主动改到了「商品零售/本地服务」却没勾任何
+      // 商品 → 提示先选（不启动），避免"选了要卖货却无货可讲"。
+      if (MODE_TOUCHED && MODE_NEEDS_PRODUCT[CUR_SALES_MODE] && !CUR_LIVE_IDS.length) {
+        alert('本场选了「' + (MODE_NAMES[CUR_SALES_MODE] || CUR_SALES_MODE)
+          + '」，请先在上方勾选要讲的商品，再点「启动导播」。\n（也可切回「无商品」直接开播聊天互动）');
+        if (btn) btn.disabled = false;
+        return;
+      }
+      body.sales_mode = CUR_SALES_MODE;
+      // av78 选品开播：把本场勾选的商品库商品 id 一并提交（多选，逗号分隔）。
+      // 空/未选 → 不传，后端沿用设备现有本场上架商品集 / 原配置。
+      if (CUR_LIVE_IDS.length) body.product_ids = CUR_LIVE_IDS.join(',');
+    }
+    postForm(act ? '/client/broadcast/stop' : '/client/broadcast/start', body)
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.ok) {
+          LIVE_MODE = j.live_mode || (act ? 'off' : 'auto');
+          syncControls({ live_mode: LIVE_MODE, paused: false, anti_cold: INIT_ANTICOLD, manual_wake: INIT_MANUALWAKE });
+          // 切绑成功/开播后回填副标题为实际生效房间
+          if (!act && j.room_ref_id) {
+            var sel2 = $id('bcRoomSel');
+            if (sel2 && String(sel2.value) !== String(j.room_ref_id)) sel2.value = String(j.room_ref_id);
+            // ★ av113：同步前端基准，避免开播成功后误判"还没换房间"
+            CUR_ROOM_REF = String(sel2 ? sel2.value : j.room_ref_id);
+          }
+          // av78：开播后回填实际生效的本场上架商品，重绘选品卡（此后该场次固定讲这批）
+          if (!act) {
+            if (typeof j.live_product_ids === 'string' && j.live_product_ids) {
+              CUR_LIVE_IDS = j.live_product_ids.split(',').map(function (s) { return parseInt(s, 10); })
+                .filter(function (n) { return !isNaN(n) && n > 0; });
+            } else if (!CUR_LIVE_IDS.length) {
+              CUR_LIVE_IDS = [];
+            }
+            CUR_LIVE_IDS_CHANGED = false;
+            // av79：开播生效后，若服务端按首个商品整套应用把模式落了库，同步前端模式（含按钮高亮）
+            if (j.sales_mode && MODE_NAMES[j.sales_mode]) {
+              CUR_SALES_MODE = j.sales_mode;
+            }
+            if (j.live_products && j.live_products.length) {
+              var cm2 = $id('bcCtlMsg'); if (cm2) cm2.textContent = '已按本场选品开播：' + j.live_products.join('、');
+            } else if (j.cleared_stale) {
+              // ★ av113：后端兜底清掉了旧直播间遗留的商品 → 必须让客户知道，
+              //   否则会以为"我明明选过商品，怎么不讲了"。
+              var cm3 = $id('bcCtlMsg');
+              if (cm3) cm3.textContent = '已切换直播间（本场未选新商品，上一个直播间的商品已自动清空，本场以聊天互动为主）';
+            }
+            renderProductPicker();
+          }
+          poll();
+        } else {
+          alert(j.error || '操作失败');
+        }
+      })
+      .catch(function () { alert('网络异常，请重试'); })
+      .then(function () { if (btn) btn.disabled = false; });
+  }
+
+  /* ---------- 直播间下拉（参考站语义：切换只前端记忆，启动时才切绑） ---------- */
+  // ★ av113：换直播间 → 本场商品必须重选（客户要求）。
+  //   原因：一个直播间卖什么货是跟着直播间走的（A 房卖面条机、B 房卖胶水），
+  //   沿用上一间的商品会「换房间却还在讲上一间的货」——比串品更难察觉。
+  //   这里在客户真正改了选中值时才清空并提示，不是每次渲染都清（否则一进页面就丢勾选）。
+  function bcRoomPick(byUser) {
+    var sel = $id('bcRoomSel');
+    if (!sel) return;
+    var sub = $id('bcRoomSub');
+
+    // ★ av113：已被别的设备占用的房间禁止选中（双保险：option 已 disabled，
+    //   个别浏览器/键盘操作仍可能落值 → 这里回退到原选中值并明说原因）。
+    var _cur = sel.options[sel.selectedIndex];
+    if (_cur && _cur.disabled) {
+      var _busy = _cur.getAttribute('data-busy') || '';
+      alert('该直播间正被设备「' + _busy + '」使用中。\n同一个直播间同一时间只能绑定一台设备，请先在那边下播或更换直播间。');
+      sel.value = String(CUR_ROOM_REF || 0);
+      return;
+    }
+
+    // ★ av113：客户主动改直播间 → 清空本场商品勾选，强制重选（见上方函数注释）
+    if (byUser && String(sel.value) !== String(CUR_ROOM_REF)) {
+      if (CUR_LIVE_IDS.length) {
+        CUR_LIVE_IDS = [];
+        CUR_LIVE_IDS_CHANGED = true;
+        var note = $id('bcProductNote');
+        if (note) {
+          note.innerHTML = '<span style="color:#f59e0b">已切换直播间，'
+            + '请重新勾选这个直播间要卖的商品（上一个直播间的商品已清空）</span>';
+        }
+      }
+      CUR_ROOM_REF = sel.value;
+      renderProductPicker();
+    }
+
+    // ★ av107：直播间改为可选。选中 0 = 不绑定（不提交 room_id，设备保持现状）
+    if (!sel.value || sel.value === '0') {
+      if (sub) sub.innerHTML = '<span style="color:#9ca3af">不绑定直播间，可直接开播；弹幕走本机采集设置</span>';
+      return;
+    }
+    var m = ROOM_SUB_MAP[sel.value];
+    if (sub) {
+      sub.innerHTML = m
+        ? esc(m.platform_label) + ' · 房间号 ' + esc(m.room_number)
+          + (m.busy
+              ? '<span style="color:#ef4444;margin-left:8px">已被设备 ' + esc(m.busy) + ' 占用</span>'
+              : '')
+          + '<span style="color:#f59e0b;margin-left:8px">将在下次「启动导播」时生效</span>'
+        : '';
+    }
+  }
+
+  /* ---------- 暂停/恢复 ---------- */
+  function bcTogglePause() {
+    if (!ACTIVE_ID || !isLive()) return;
+    var toPause = !$id('bcPauseBtn').classList.contains('on');
+    postForm(toPause ? '/client/broadcast/pause' : '/client/broadcast/resume',
+             { device_id: ACTIVE_ID })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.ok) {
+          syncControls({ live_mode: LIVE_MODE, paused: j.paused, anti_cold: INIT_ANTICOLD, manual_wake: INIT_MANUALWAKE });
+        } else alert(j.error || '操作失败');
+      })
+      .catch(function () { alert('网络异常，请重试'); });
+  }
+
+  /* ---------- 防冷场 ---------- */
+  function bcToggleAntiCold() {
+    if (!ACTIVE_ID) return;
+    postForm('/client/broadcast/toggle-anticold', { device_id: ACTIVE_ID })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.ok) {
+          INIT_ANTICOLD = !!j.anti_cold;
+          var cold = $id('bcAntiCold');
+          if (cold) cold.classList.toggle('on', INIT_ANTICOLD);
+          var cm = $id('bcCtlMsg');
+          if (cm) cm.textContent = INIT_ANTICOLD ? '已开启防冷场' : '已关闭防冷场';
+        } else alert(j.error || '操作失败');
+      })
+      .catch(function () { alert('网络异常，请重试'); });
+  }
+
+  /* ---------- 人工唤醒 ---------- */
+  function bcToggleManualWake() {
+    if (!ACTIVE_ID) return;
+    postForm('/client/broadcast/toggle-manual-wake', { device_id: ACTIVE_ID })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.ok) {
+          INIT_MANUALWAKE = !!j.manual_wake;
+          var mw = $id('bcManualWake');
+          if (mw) mw.classList.toggle('on', INIT_MANUALWAKE);
+          var cm = $id('bcCtlMsg');
+          if (cm) cm.textContent = INIT_MANUALWAKE ? '已开启人工唤醒（屏蔽外界现场声应答）' : '已关闭人工唤醒（外界现场声可应答）';
+        } else alert(j.error || '操作失败');
+      })
+      .catch(function () { alert('网络异常，请重试'); });
+  }
+
+  /* ---------- 老板说 ---------- */
+  function bcBossSay() {
+    var inp = $id('bcCmdInput');
+    var text = (inp.value || '').trim();
+    if (!text) { setCmdStatus('先输入要说的话', true); return; }
+    var btn = $id('bcSayBtn');
+    if (btn) btn.disabled = true;
+    postForm('/client/broadcast/boss-say', { device_id: ACTIVE_ID, text: text })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (res) {
+        if (res.ok && res.j.ok) {
+          setCmdStatus('已下发，设备正在播报…', false);
+          inp.value = '';
+        } else {
+          setCmdStatus((res.j && res.j.error) || '播报失败', true);
+        }
+      })
+      .catch(function () { setCmdStatus('网络异常，请重试', true); })
+      .then(function () { if (btn) btn.disabled = false; });
+  }
+  function setCmdStatus(msg, err) {
+    var el = $id('bcCmdStatus');
+    if (!el) return;
+    el.textContent = (err ? '❌ ' : '✅ ') + msg;
+    el.style.color = err ? '#dc2626' : '#059669';
+    setTimeout(function () { if (el.textContent.indexOf(msg) >= 0) el.textContent = ''; }, 4000);
+  }
+
+  /* ---------- av78 选品开播：本场上架商品渲染 + 勾选（av79 支持按销售模式分列商品） ---------- */
+  function refreshModeBtns() {
+    var btns = $id('bcModeRow'); if (!btns) return;
+    var all = btns.querySelectorAll('.bc-mode-btn');
+    all.forEach(function (b) {
+      b.classList.toggle('on', b.getAttribute('data-mode') === CUR_SALES_MODE);
+    });
+    var tag = $id('bcModeTag'); if (tag) tag.textContent = (MODE_NAMES[CUR_SALES_MODE] || '商品零售');
+  }
+  // av79：用户手动切换本场销售模式 → 记录已触碰 + 清空已勾商品（换类型后原勾的商品不匹配）
+  function bcPickMode(mode) {
+    if (isLive()) { alert('直播中不能切换本场销售模式，请先停止本场再调整。'); return; }
+    if (CUR_SALES_MODE === mode) return;
+    MODE_TOUCHED = true;
+    CUR_SALES_MODE = mode;
+    CUR_LIVE_IDS = [];           // 模式换了 → 原勾选商品归属另一类型，清空让用户重选
+    CUR_LIVE_IDS_CHANGED = true; // ★ av113：与「换直播间」对齐：清空即视为待重选，
+                                 //   启动时若仍未勾选会被拦下，不再静默沿用上一场的旧商品。
+    renderProductPicker();
+  }
+  function refreshProductNote() {
+    var note = $id('bcProductNote'), tags = $id('bcProductTags');
+    if (!note) return;
+    var cur = CUR_LIVE_IDS.slice();
+    var names = PRODUCTS.filter(function (p) { return cur.indexOf(p.id) >= 0; })
+      .map(function (p) { return p.product_name; });
+    if (!names.length) {
+      if (CUR_LIVE_IDS_CHANGED) {
+        // ★ av113：换直播间/换模式后的清空不能再提示「沿用原商品」——那正是要避免的
+        //   「换房间还在讲上一间的货」。改为明确要求重选（下方 picker 仍可正常勾选）。
+        note.textContent = (CUR_SALES_MODE === 'no_product')
+          ? '本场「无商品」→ 直接点「▶ 启动导播」即可开播聊天互动。'
+          : '请勾选本场要讲商品后再点「启动导播」；不勾则不会用旧商品开播（防串品）。';
+        note.style.color = '#d97706'; note.classList.add('show');
+      } else { note.classList.remove('show'); }
+    } else {
+      note.textContent = '本场将固定讲 ' + names.length + ' 个商品（弹幕回复/防冷场在这几个间轮转，第一个为主讲）：'
+        + names.join('、') + ' —— 点「▶ 启动导播」即生效。';
+      note.style.color = '#059669'; note.classList.add('show');
+    }
+  }
+  function renderProductPicker() {
+    var card = $id('bcProductCard'), tag = $id('bcModeTag'), sub = $id('bcProductSub');
+    var tags = $id('bcProductTags');
+    if (!card || !ACTIVE_ID) return;
+    if (tag) tag.textContent = (MODE_NAMES[CUR_SALES_MODE] || '商品零售');
+    refreshModeBtns();
+    var live = isLive();
+    card.classList.toggle('live', live);
+    var subTxt = '';
+    if (CUR_SALES_MODE === 'no_product') subTxt = '本场「无商品」：以聊天互动、涨粉、品牌宣传为主，无需选商品，直接开播即可。';
+    else if (CUR_SALES_MODE === 'local') subTxt = '本场做「本地服务」：下面只列本地服务类商品，勾选要服务的（可多选，首个为主讲）。';
+    else subTxt = '本场做「商品零售」：下面只列零售类商品（如金骏眉红茶），勾选要卖的（可多选，首个为主讲）。';
+    if (sub) sub.textContent = subTxt;
+    if (!tags) return;
+    tags.innerHTML = '';
+    // av79：按本场销售模式分列商品库商品（retail→零售商品 / local→本地服务商品 / no_product→无商品）
+    var usable = (CUR_SALES_MODE === 'no_product') ? []
+      : PRODUCTS.filter(function (p) { return (p.sales_mode || 'retail') === CUR_SALES_MODE; });
+    if (live) {
+      var d = document.createElement('div'); d.className = 'bc-product-empty';
+      var shown = usable.filter(function (p) { return CUR_LIVE_IDS.indexOf(p.id) >= 0; });
+      d.textContent = shown.length
+        ? '直播中 · 本场固定讲：' + shown.map(function (p) { return p.product_name; }).join('、')
+        : '直播中 · 本场沿用设备原话术配置（未另行勾选商品）。';
+      tags.appendChild(d); refreshProductNote(); return;
+    }
+    if (CUR_SALES_MODE === 'no_product') {
+      var e0 = document.createElement('span'); e0.className = 'bc-product-empty';
+      e0.textContent = '💬 无需选商品，直接点「▶ 启动导播」即可开播聊天互动。想改卖商品请切到「商品零售/本地服务」。';
+      tags.appendChild(e0); refreshProductNote(); return;
+    }
+    if (!usable.length) {
+      var em = document.createElement('span'); em.className = 'bc-product-empty';
+      var missTxt = (CUR_SALES_MODE === 'local')
+        ? '商品库里还没有「本地服务」类商品 —— 到「直播话术配置」把模式选成 本地服务、生成话术并点「📦 保存到商品库」后回来刷新。'
+        : '商品库里还没有零售类商品 —— 先到「直播话术配置」给商品生成话术并点「📦 保存到商品库」，或去商品库「导入设备配置」。';
+      em.innerHTML = missTxt;
+      tags.appendChild(em); refreshProductNote(); return;
+    }
+    var pickable = usable.filter(function (p) { return p.has_plan; });
+    if (!pickable.length) {
+      var em2 = document.createElement('span'); em2.className = 'bc-product-empty';
+      em2.textContent = '本类商品都还没有完整话术方案 —— 点上方「去商品库管理」，打开某商品补好话术方案后回来刷新即可勾选。';
+      tags.appendChild(em2); refreshProductNote(); return;
+    }
+    usable.forEach(function (p) {
+      var ok = pickable.indexOf(p) >= 0;
+      var sel = CUR_LIVE_IDS.indexOf(p.id) >= 0;
+      var c = document.createElement('button'); c.type = 'button';
+      c.className = 'bc-prod-chip' + (sel ? ' on' : '') + (ok ? '' : ' missing');
+      c.title = ok ? '勾选后本场会讲解「' + p.product_name + '」（整套配置随该商品）'
+                   : '该商品还没生成完整话术，先到商品库补齐话术方案';
+      c.innerHTML = '<span class="box">' + (sel ? '✓' : '') + '</span>'
+        + '<span class="pname">' + esc(p.product_name) + '</span>'
+        + (ok ? '' : '<span class="pmeta">未生成话术</span>');
+      if (ok) c.onclick = function () {
+        var i = CUR_LIVE_IDS.indexOf(p.id);
+        if (i >= 0) CUR_LIVE_IDS.splice(i, 1); else CUR_LIVE_IDS.push(p.id);
+        CUR_LIVE_IDS_CHANGED = true;
+        // 重绘全部 chips 高亮
+        var all = tags.querySelectorAll('.bc-prod-chip');
+        all.forEach(function (ch) {
+          var cid = parseInt(ch.getAttribute('data-pid'), 10);
+          var on = CUR_LIVE_IDS.indexOf(cid) >= 0;
+          ch.classList.toggle('on', on);
+          ch.querySelector('.box').textContent = on ? '✓' : '';
+        });
+        refreshProductNote();
+      };
+      c.setAttribute('data-pid', p.id);
+      tags.appendChild(c);
+    });
+    refreshProductNote();
+  }
+
+  /* ---------- 启动 ---------- */
+  function boot() {
+    renderQuick();
+    renderProductPicker();
+    var inp = $id('bcCmdInput');
+    if (inp) inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') bcBossSay(); });
+    syncControls({ live_mode: LIVE_MODE, paused: INIT_PAUSED, anti_cold: INIT_ANTICOLD, manual_wake: INIT_MANUALWAKE });
+    // av64v：首屏头部状态已由服务端 Jinja 按 active_console 渲染(如实反映 auto+设备未醒)，
+    // 这里不再用空对象 syncHead 覆盖(会导致闪烁/错显)，直接进 poll 由真实 stream 数据接管。
+    if (ACTIVE_ID) { poll(); timer = setInterval(poll, POLL_MS); }
+  }
+
+  window.bcToggleScroll = bcToggleScroll;
+  window.bcToggleLive = bcToggleLive;
+  window.bcTogglePause = bcTogglePause;
+  window.bcToggleAntiCold = bcToggleAntiCold;
+  window.bcToggleManualWake = bcToggleManualWake;
+  window.bcBossSay = bcBossSay;
+  window.bcPickMode = bcPickMode;
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
+</script>
+{% endblock %}

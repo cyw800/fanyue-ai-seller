@@ -1,0 +1,125 @@
+{% extends "admin/base.html" %}
+{% block title %}代理管理{% endblock %}
+{% block page_title %}代理管理{% endblock %}
+
+{% block head %}
+<style>
+  .ag-summary { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:16px; }
+  .ag-kpi { flex:1 1 180px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .ag-kpi b { display:block; font-size:22px; color:var(--primary); }
+  .ag-kpi span { color:var(--ink-3); font-size:13px; }
+  .ag-code { font-family:ui-monospace,Menlo,Consolas,monospace; background:#f1f5f9;
+             padding:2px 6px; border-radius:4px; font-size:12.5px; }
+  .ag-link { font-size:12.5px; color:var(--ink-3); word-break:break-all; }
+  .ag-mods { display:flex; flex-wrap:wrap; gap:4px; }
+  .ag-mod { background:var(--primary-soft); color:var(--primary); border-radius:4px; padding:1px 6px; font-size:12px; }
+  .ag-mod-0 { background:#f1f5f9; color:#94a3b8; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if ok %}<div class="alert alert-success">{{ ok }}</div>{% endif %}
+{% if err %}<div class="alert alert-error">{{ err }}</div>{% endif %}
+
+<div class="ag-summary">
+  <div class="ag-kpi"><b>{{ rows|length }}</b><span>代理总数</span></div>
+  <div class="ag-kpi"><b>{{ rows|selectattr('a.is_active')|list|length }}</b><span>启用中</span></div>
+  <div class="ag-kpi"><b>{{ rows|sum(attribute='cust_n') }}</b><span>代理名下客户</span></div>
+  <div class="ag-kpi"><b>{{ rows|sum(attribute='dev_n') }}</b><span>代理名下设备</span></div>
+</div>
+
+<div class="card">
+  <div class="card-title">代理列表
+    <a href="/cyw800/agents/new" class="btn btn-primary btn-sm" style="float:right">+ 新增代理</a>
+  </div>
+  <div style="clear:both"></div>
+
+  {% if rows %}
+  <div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>代理</th><th>手机号</th><th>客户登录地址</th><th>权限</th>
+        <th>客户/设备/发码</th><th>状态</th><th style="width:230px">操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>
+          <b>{{ r.a.name }}</b>
+          {% if r.a.remark %}<div class="ag-link">{{ r.a.remark }}</div>{% endif %}
+        </td>
+        <td>{{ r.a.phone or '—' }}</td>
+        <td>
+          {% if r.a.agent_code %}
+            <div class="ag-code">/a/{{ r.a.agent_code }}/client/login</div>
+            <div class="ag-link">
+              <a href="javascript:;" class="js-copy"
+                 data-clip="https://{{ public_host }}/a/{{ r.a.agent_code }}/client/login">
+                复制完整链接
+              </a>
+            </div>
+          {% else %}
+            <span class="ag-link">未生成</span>
+          {% endif %}
+        </td>
+        <td>
+          <div class="ag-mods">
+            {% for k, v in modules.items() %}
+              <span class="ag-mod {% if k not in r.mods %}ag-mod-0{% endif %}">{{ v[0] }}</span>
+            {% endfor %}
+          </div>
+        </td>
+        <td>{{ r.cust_n }} / {{ r.dev_n }} / {{ r.code_n }}</td>
+        <td>
+          {% if r.a.is_active %}
+            <span class="tag tag-active">启用</span>
+          {% else %}
+            <span class="tag tag-offline">停用</span>
+          {% endif %}
+        </td>
+        <td>
+          <a href="/cyw800/agents/{{ r.a.id }}" class="btn btn-ghost btn-sm">编辑/权限</a>
+          <a href="/cyw800/agents/{{ r.a.id }}/customers" class="btn btn-ghost btn-sm">名下客户</a>
+          <form method="post" action="/cyw800/agents/{{ r.a.id }}/toggle-active" style="display:inline">
+            <button class="btn btn-ghost btn-sm" type="submit">{{ '停用' if r.a.is_active else '启用' }}</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div style="padding:30px; text-align:center; color:var(--ink-3)">
+    还没有代理。点右上角「新增代理」创建第一个 —— 填手机号 + 密码，勾选他能用的功能即可。
+  </div>
+  {% endif %}
+</div>
+
+<div class="card">
+  <div class="card-title">怎么用</div>
+  <ol class="ag-link" style="margin:0; padding-left:20px; line-height:2">
+    <li>在「代理管理」新增代理 → 填手机号、密码 → 选套餐模板 → 微调勾选功能 → 保存。</li>
+    <li>把该代理的<b>客户登录地址</b>（/a/ 前缀那条）发给他，他再发给自己的客户。</li>
+    <li>客户在这条地址注册/登录 → 自动归属该代理；客户在谁家的地址激活设备，设备就归谁。</li>
+    <li>代理从 <span class="ag-code">/agent/login</span> 用手机号登录自己的后台，只能看到自己的客户和设备。</li>
+    <li>代理后台看不到：模型定价、LLM/STT/TTS 厂商配置、固件烧录、更新日志、总后台全量数据。</li>
+  </ol>
+</div>
+
+<script>
+document.querySelectorAll('.js-copy').forEach(function (el) {
+  el.addEventListener('click', function () {
+    var t = el.getAttribute('data-clip');
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(t).then(function(){ alert('已复制：\n' + t); },
+                                            function(){ window.prompt('手动复制：', t); });
+    } else {
+      window.prompt('手动复制：', t);
+    }
+  });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>{% block title %}{{ APP_NAME }}{% endblock %} · 客户中心</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/css/client.css">
+<style>
+/* ===== base 布局附加样式（不改动 client.css） ===== */
+.logo-home { text-decoration: none; }
+.logo-text a.logo-home { display: block; }
+.logo-text b { color: #fff; }
+.logo-text a.logo-home b:hover { color: #fff; }
+
+/* 平铺导航底部的弹性空隙 + 帮助手册按钮区 */
+.nav-spacer { flex: 1 1 auto; }
+.sidebar-nav { display: flex; flex-direction: column; }
+.menu-group { flex: none; }
+.foot-actions { display: flex; gap: 8px; padding: 12px 6px 6px; border-top: 1px solid var(--sidebar-line); margin-top: 10px; }
+.ft-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 9px 6px; border-radius: 10px; cursor: pointer; font-size: 13px;
+  color: var(--sidebar-text); background: rgba(255, 255, 255, .05);
+  border: 1px solid var(--sidebar-line); transition: background .15s, color .15s, border-color .15s;
+  font-family: inherit; width: 100%;
+}
+.ft-btn:hover { color: #fff; background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .18); }
+.ft-ico { font-size: 15px; }
+
+/* 帮助抽屉（右滑） */
+.drawer-mask { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); z-index: 800; opacity: 0; transition: opacity .2s ease; }
+.drawer-mask.on { opacity: 1; }
+.drawer-mask[hidden] { display: none; }
+.help-drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 810; width: min(860px, 96vw);
+  background: #f4f6fb; box-shadow: var(--shadow-lg);
+  transform: translateX(105%); transition: transform .28s cubic-bezier(.32,.72,.35,1);
+  display: flex; flex-direction: column;
+}
+.help-drawer.open { transform: translateX(0); }
+.drawer-head {
+  flex: none; display: flex; align-items: center; justify-content: space-between;
+  height: 56px; padding: 0 20px; background: #fff; border-bottom: 1px solid var(--line);
+}
+.drawer-title { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; color: var(--text); }
+.dh-ico { font-size: 18px; }
+.drawer-close {
+  width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line);
+  background: #fff; cursor: pointer; font-size: 15px; color: var(--text-2);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.drawer-close:hover { color: var(--danger); border-color: rgba(220, 38, 38, .4); }
+.drawer-body { flex: 1; min-height: 0; overflow: hidden; }
+
+/* 抽屉内手册排版：强制内部滚动 */
+.help-drawer .manual-wrap { max-width: none; height: 100%; padding: 0; }
+.help-drawer .manual-card { height: 100%; border: 0; border-radius: 0; display: flex; }
+.help-drawer .manual-toc { width: 200px; min-width: 200px; height: 100%; overflow-y: auto; }
+.help-drawer .manual-content { height: 100%; overflow-y: auto; }
+.help-drawer .manual-cover { padding: 26px 0 30px; }
+
+@media (max-width: 760px) {
+  .help-drawer { width: 100vw; }
+  .help-drawer .manual-card { flex-direction: column; }
+  .help-drawer .manual-toc { width: 100%; min-width: 0; height: auto; max-height: 220px; border-right: 0; border-bottom: 1px solid #e5e7eb; }
+  .help-drawer .manual-content { padding: 20px 16px 40px; }
+}
+</style>
+{# av101：页面级 head 扩展位 —— 子模板用 {% block head %} 注入自己的 <style>/<script>。
+   此前这里缺这个 block，导致 client/firmware.html 里 115 行 CSS 被 Jinja 静默丢弃。 #}
+{% block head %}{% endblock %}
+</head>
+<body class="client">
+{% if me %}
+{% set p = request.url.path %}
+<div class="layout">
+
+  <!-- ===== 左侧菜单 ===== -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <a href="/client/broadcast" class="logo-home" title="开播台">
+        <span class="logo-mark">凡越</span>
+      </a>
+      <div class="logo-text">
+        <a href="/client/broadcast" class="logo-home"><b>凡越 AI 客户中心</b></a>
+        <small>AI 直播卖货机器人</small>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <!-- 业务分组 1：直播运营 -->
+      <div class="menu-group">
+        <div class="menu-title">直播运营</div>
+        <a class="menu-link{% if p.startswith('/client/broadcast') %} active{% endif %}" href="/client/broadcast"
+           title="一键开播 + 实时弹幕/礼物/关注">
+          <span class="menu-ico">🎬</span><span>开播台</span>
+        </a>
+        <a class="menu-link{% if p.startswith('/client/speech-config') %} active{% endif %}" href="/client/speech-config"
+           title="话术配置（智能 / 专家模式）">
+          <span class="menu-ico">💬</span><span>直播话术配置</span>
+        </a>
+        <a class="menu-link{% if p.startswith('/client/products') %} active{% endif %}" href="/client/products"
+           title="商品模板库（可复用的整套话术参数）">
+          <span class="menu-ico">📦</span><span>商品库</span>
+        </a>
+        <a class="menu-link{% if p.startswith('/client/rooms') %} active{% endif %}" href="/client/rooms">
+          <span class="menu-ico">🏠</span><span>直播间管理</span>
+        </a>
+      </div>
+
+      <!-- 业务分组 2：角色与声音（AI 角色页已下线 2026-09-07，仅剩声音复刻） -->
+      <div class="menu-group">
+        <div class="menu-title">角色与声音</div>
+        <a class="menu-link{% if p.startswith('/client/voice-clones') %} active{% endif %}" href="/client/voice-clones">
+          <span class="menu-ico">🎤</span><span>声音复刻</span>
+        </a>
+      </div>
+
+      <!-- 业务分组 3：设备与数据 -->
+      <div class="menu-group">
+        <div class="menu-title">设备与数据</div>
+        <a class="menu-link{% if p.startswith('/client/bind-device') %} active{% endif %}" href="/client/bind-device">
+          <span class="menu-ico">📱</span><span>设备管理</span>
+        </a>
+        <a class="menu-link{% if p.startswith('/client/firmware') %} active{% endif %}" href="/client/firmware"
+           title="为自己的设备下载固件烧录包，本地一键烧录">
+          <span class="menu-ico">🔧</span><span>同步烧录</span>
+        </a>
+        <a class="menu-link{% if p.startswith('/client/data-center') %} active{% endif %}" href="/client/data-center">
+          <span class="menu-ico">📊</span><span>数据中心</span>
+        </a>
+        <a class="menu-link{% if p.startswith('/client/settings') %} active{% endif %}" href="/client/settings"
+           title="声纹样本、黑名单、微信提醒">
+          <span class="menu-ico">🗂️</span><span>设置中心</span>
+        </a>
+        <a class="menu-link{% if p.startswith('/client/account') %} active{% endif %}" href="/client/account"
+           title="查看账户信息、修改登录密码">
+          <span class="menu-ico">🔐</span><span>账户与安全</span>
+        </a>
+      </div>
+
+      <div class="nav-spacer"></div>
+
+      <!-- 底部：帮助手册 -->
+      <div class="foot-actions">
+        <button type="button" class="ft-btn" id="ftHelp" title="使用手册">
+          <span class="ft-ico">📖</span><span>帮助</span>
+        </button>
+      </div>
+
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="user-chip">
+        <span class="user-avatar">👤</span>
+        <div class="user-meta">
+          <b class="user-phone">{{ me.phone }}</b>
+          <small class="user-role">客户账号</small>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===== 右侧内容区 ===== -->
+  <div class="layout-main">
+    <header class="topbar">
+      <button class="menu-toggle" id="menuToggle" aria-label="打开菜单">☰</button>
+      <div class="crumb">客户中心<span class="crumb-sep">/</span>{% block crumb %}控制台{% endblock %}</div>
+      <div class="topbar-user">
+        <span class="topbar-phone">{{ me.phone }}</span>
+        <a class="topbar-logout" href="/client/logout">退出</a>
+      </div>
+    </header>
+
+    <main class="container">
+      {{ self.content() }}
+    </main>
+
+    <footer class="footer">
+      {{ APP_NAME }} v{{ APP_VERSION }}
+    </footer>
+  </div>
+</div>
+
+<!-- ===== 帮助侧滑抽屉（使用手册）===== -->
+<div class="drawer-mask" id="drawerMask" hidden></div>
+<aside class="help-drawer" id="helpDrawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div class="drawer-title"><span class="dh-ico">📖</span>使用手册</div>
+    <button type="button" class="drawer-close" id="drawerClose" aria-label="关闭">✕</button>
+  </div>
+  <div class="drawer-body">
+    {% include "client/_manual.html" %}
+  </div>
+</aside>
+
+<script>
+(function () {
+  // —— 侧栏移动端开关 ——
+  var t = document.getElementById('menuToggle');
+  var sb = document.getElementById('sidebar');
+  if (t && sb) {
+    t.addEventListener('click', function (e) {
+      e.stopPropagation();
+      sb.classList.toggle('open');
+    });
+    document.addEventListener('click', function (e) {
+      if (sb.classList.contains('open') && !sb.contains(e.target) && !t.contains(e.target)) {
+        sb.classList.remove('open');
+      }
+    });
+  }
+
+  // —— 帮助抽屉 ——
+  var ftHelp = document.getElementById('ftHelp');
+  var drawer = document.getElementById('helpDrawer');
+  var mask = document.getElementById('drawerMask');
+  var dclose = document.getElementById('drawerClose');
+
+  function openHelp() {
+    if (!drawer) return;
+    drawer.classList.add('open');
+    drawer.setAttribute('aria-hidden', 'false');
+    if (mask) { mask.hidden = false; setTimeout(function () { mask.classList.add('on'); }, 10); }
+    document.body.style.overflow = 'hidden';
+  }
+  function closeHelp() {
+    if (!drawer) return;
+    drawer.classList.remove('open');
+    drawer.setAttribute('aria-hidden', 'true');
+    if (mask) { mask.classList.remove('on'); setTimeout(function () { if (mask && mask.hidden === false) mask.hidden = true; }, 200); }
+    document.body.style.overflow = '';
+  }
+
+  if (ftHelp) ftHelp.addEventListener('click', openHelp);
+  if (dclose) dclose.addEventListener('click', closeHelp);
+  if (mask) mask.addEventListener('click', closeHelp);
+  // Esc 关闭帮助抽屉
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { closeHelp(); }
+  });
+})();
+</script>
+
+{# ==========================================================================
+   av104 强制绑定闸门
+   客户名下没有任何已绑定设备 → 全站弹窗，必须输入正确的 6 位激活码点「确定」
+   才能进入后台。判定在后端（customer_bind_gate，见 main.py），
+   绑定成功后页面重载即消失。
+   设计上刻意做成**不可关闭**：无关闭按钮、点遮罩不关、Esc 不关。
+   唯一出口是「退出登录」，避免客户被彻底锁死。
+   ========================================================================== #}
+{% set bind_gate = customer_bind_gate(request) %}
+{% if bind_gate %}
+<div class="modal-mask" id="bindGate">
+  <div class="modal bg-card" role="dialog" aria-modal="true" aria-labelledby="bgTitle">
+    <div class="bg-ico">📱</div>
+    <h3 class="bg-title" id="bgTitle">先绑定你的设备</h3>
+    <div class="bg-desc">你的账号还没有绑定设备，暂时不能使用后台功能。</div>
+
+    <div class="bg-steps">
+      <b>1.</b> 给设备通电开机，等它连上网络<br>
+      <b>2.</b> 设备屏幕上会显示一个 <b>6 位激活码</b><br>
+      <b>3.</b> 把 6 位数字填在下面，点「确定」即可进入
+    </div>
+
+    <label class="bg-label" for="bgCode">设备激活码</label>
+    <input type="text" id="bgCode" class="bg-input" inputmode="numeric"
+           autocomplete="off" spellcheck="false" maxlength="6"
+           placeholder="6 位数字" aria-label="设备激活码">
+    <div class="bg-err" id="bgErr" hidden></div>
+
+    <div class="modal-actions bg-actions">
+      <button type="button" class="btn btn-primary" id="bgSubmit">确定</button>
+    </div>
+
+    <div class="bg-foot">
+      取不到激活码？请确认设备已开机联网，或联系你的服务商。
+      <a href="/client/logout">退出登录</a>
+    </div>
+  </div>
+</div>
+
+<style>
+#bindGate { z-index: 99990; background: rgba(15, 23, 42, .62); backdrop-filter: blur(3px); }
+#bindGate .bg-card { text-align: center; width: min(430px, 92vw); }
+#bindGate .bg-ico { font-size: 38px; line-height: 1; margin-bottom: 10px; }
+#bindGate .bg-title { margin: 0 0 8px; font-size: 19px; font-weight: 700; color: var(--text, #1e2333); }
+#bindGate .bg-desc { margin: 0 0 14px; font-size: 13.5px; color: var(--text-2, #5c6478); }
+#bindGate .bg-steps {
+  text-align: left; font-size: 13px; line-height: 1.9;
+  color: var(--text-2, #5c6478);
+  background: var(--accent-soft, #fff3ec);
+  border: 1px solid var(--accent-soft-2, #ffe6da);
+  border-radius: 10px; padding: 11px 14px; margin: 0 0 15px;
+}
+#bindGate .bg-steps b { color: var(--accent, #ff6b35); }
+#bindGate .bg-label {
+  display: block; text-align: left; font-size: 13px;
+  font-weight: 600; color: var(--text-2, #5c6478); margin-bottom: 7px;
+}
+#bindGate .bg-input {
+  width: 100%; box-sizing: border-box;
+  text-align: center; font-size: 24px; font-weight: 700;
+  letter-spacing: .40em; text-indent: .40em;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  padding: 12px 10px; border: 1.5px solid var(--line, #e7eaf3);
+  border-radius: 11px; background: #fff; color: var(--text, #1e2333);
+  outline: none; transition: border-color .15s, box-shadow .15s;
+}
+#bindGate .bg-input::placeholder { letter-spacing: normal; text-indent: 0; font-size: 15px; font-weight: 400; color: #b9c0d0; }
+#bindGate .bg-input:focus { border-color: var(--accent, #ff6b35); box-shadow: 0 0 0 3px var(--accent-ring, rgba(255,107,53,.14)); }
+#bindGate .bg-input.err { border-color: var(--danger, #dc2626); box-shadow: 0 0 0 3px rgba(220, 38, 38, .12); }
+#bindGate .bg-err { margin-top: 9px; text-align: left; font-size: 13px; color: var(--danger, #dc2626); }
+#bindGate .bg-actions { margin-top: 16px; }
+#bindGate .bg-actions .btn { width: 100%; padding: 12px 16px; font-size: 15px; font-weight: 600; }
+#bindGate .bg-actions .btn[disabled] { opacity: .6; cursor: not-allowed; }
+#bindGate .bg-foot { margin-top: 13px; font-size: 12.5px; line-height: 1.8; color: var(--text-3, #98a0b4); }
+#bindGate .bg-foot a { display: inline-block; margin-left: 6px; color: var(--text-2, #5c6478); }
+@media (max-width: 760px) {
+  #bindGate .bg-input { font-size: 22px; }
+}
+</style>
+
+<script>
+(function () {
+  var gate = document.getElementById('bindGate');
+  if (!gate) return;
+  var input = document.getElementById('bgCode');
+  var errBox = document.getElementById('bgErr');
+  var btn = document.getElementById('bgSubmit');
+  var BUSY = false;
+
+  // 弹窗期间锁住底层页面滚动
+  document.body.style.overflow = 'hidden';
+
+  function showErr(msg) {
+    errBox.textContent = msg;
+    errBox.hidden = false;
+    input.classList.add('err');
+    try { input.focus(); input.select(); } catch (e) {}
+  }
+  function clearErr() {
+    errBox.hidden = true;
+    errBox.textContent = '';
+    input.classList.remove('err');
+  }
+
+  function submit() {
+    if (BUSY) return;
+    var v = (input.value || '').trim();
+    if (!v) { showErr('请输入设备屏幕上的 6 位激活码'); return; }
+    if (v.length !== 6) { showErr('激活码是 6 位数字，请核对设备屏幕'); return; }
+
+    clearErr();
+    BUSY = true;
+    btn.disabled = true;
+    btn.textContent = '绑定中…';
+
+    fetch('/client/api/bind-activation', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      credentials: 'same-origin',
+      body: new URLSearchParams({ activation_code: v }).toString()
+    }).then(function (r) {
+      return r.json().then(function (d) { return d || {}; });
+    }).then(function (d) {
+      if (d.ok) {
+        btn.textContent = '绑定成功，正在进入…';
+        // 绑好了 → 整页重载：服务端重渲染时闸门判定已放行，弹窗自然消失
+        window.location.reload();
+        return;
+      }
+      BUSY = false;
+      btn.disabled = false;
+      btn.textContent = '确定';
+      showErr(d.error || '绑定失败，请稍后重试');
+    }).catch(function () {
+      BUSY = false;
+      btn.disabled = false;
+      btn.textContent = '确定';
+      showErr('网络异常，请检查网络后重试');
+    });
+  }
+
+  btn.addEventListener('click', submit);
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); submit(); }
+  });
+
+  // 只允许数字，并把全角数字转半角（与后端 _norm_activation_code 口径一致）
+  input.addEventListener('input', function () {
+    var d = (input.value || '').replace(/[^0-9０-９]/g, '');
+    d = d.replace(/[０-９]/g, function (ch) {
+      return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0);
+    });
+    if (d !== input.value) input.value = d;
+    if (!errBox.hidden) clearErr();
+  });
+
+  // 弹窗不可关闭：吞掉 Esc（含捕获阶段，避免底层帮助抽屉的全局 Esc 处理器抢到）
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      try { input.focus(); } catch (err) {}
+    }
+  }, true);
+
+  setTimeout(function () { try { input.focus(); } catch (e) {} }, 60);
+})();
+</script>
+{% endif %}
+
+{% else %}
+<main class="container auth-wrap">
+  {{ self.content() }}
+</main>
+{% endif %}
+</body>
+</html>

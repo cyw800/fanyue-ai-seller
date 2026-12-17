@@ -1,0 +1,24 @@
+{% extends "admin/base.html" %}
+{% block title %}代理登录{% endblock %}
+
+{% block login_content %}
+<div class="login-card">
+  <h1>{{ APP_NAME }}</h1>
+  <div class="login-sub">代理商后台登录</div>
+
+  {% if error %}
+  <div class="alert alert-error">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" action="/agent/login">
+    <label>手机号
+      <input type="text" name="phone" required maxlength="11" autofocus
+             placeholder="代理商手机号" value="{{ phone or '' }}">
+    </label>
+    <label>密码
+      <input type="password" name="password" required placeholder="登录密码">
+    </label>
+    <button type="submit" class="btn btn-primary" style="width:100%; margin-top:6px">登录</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "client/base.html" %}
+{% block title %}重置密码{% endblock %}
+{% block content %}
+<div class="login-card">
+    <h1>设置新密码</h1>
+    {% if ok %}<div class="alert alert-success">{{ ok }}<p><a href="/client/login">立即登录</a></p></div>{% endif %}
+    {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+    {% if token and not ok %}
+    <form method="post">
+        <input type="hidden" name="token" value="{{ token }}">
+        <label>新密码（至少 6 位）
+            <input type="password" name="password" required minlength="6" autofocus>
+        </label>
+        <label>确认新密码
+            <input type="password" name="password2" required minlength="6">
+        </label>
+        <button type="submit" class="btn btn-primary btn-block">重置密码</button>
+    </form>
+    {% elif not ok %}
+    <p style="text-align:center"><a href="/client/forgot">重新申请重置链接</a></p>
+    {% endif %}
+</div>
+{% endblock %}

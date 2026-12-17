@@ -1,0 +1,107 @@
+{% extends "admin/base.html" %}
+{% block title %}账户与安全{% endblock %}
+{% block page_title %}账户与安全{% endblock %}
+
+{% block head %}
+<style>
+  .kv { width:100%; border-collapse:collapse; }
+  .kv th { width:150px; text-align:left; padding:10px 16px; color:var(--ink-3);
+           font-weight:500; font-size:13px; border-bottom:1px solid var(--line); }
+  .kv td { padding:10px 16px; border-bottom:1px solid var(--line); font-size:13.5px; }
+  .kv tr:last-child th, .kv tr:last-child td { border-bottom:0; }
+  .code { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12.5px;
+          background:#f1f5f9; padding:2px 6px; border-radius:4px; }
+  .blk { background:#f8fafc; border:1px solid var(--line); border-radius:8px;
+         padding:10px 12px; margin-top:8px; word-break:break-all; font-size:13px; }
+  .form-row { margin-bottom:14px; }
+  .form-row label { display:block; margin-bottom:5px; font-size:13px; color:var(--ink-2); }
+  .form-row input { width:100%; max-width:380px; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if ok %}<div class="alert alert-success">密码已修改</div>{% endif %}
+{% if err %}<div class="alert alert-error">{{ err }}</div>{% endif %}
+
+<div class="card">
+  <div class="card-title">账号信息</div>
+  <table class="kv">
+    <tr><th>代理名称</th><td>{{ a.name or '—' }}</td></tr>
+    <tr><th>登录手机号</th><td><b>{{ a.phone or '—' }}</b></td></tr>
+    <tr><th>账号状态</th><td>
+      {% if a.is_active %}<span class="tag tag-active">启用</span>
+      {% else %}<span class="tag tag-offline">已停用</span>{% endif %}
+    </td></tr>
+    <tr><th>最近登录</th><td>
+      {{ a.last_login_at.strftime('%Y-%m-%d %H:%M') if a.last_login_at else '—' }}
+    </td></tr>
+    <tr><th>开通时间</th><td>
+      {{ a.created_at.strftime('%Y-%m-%d %H:%M') if a.created_at else '—' }}
+    </td></tr>
+  </table>
+</div>
+
+{% if customer_login_url %}
+<div class="card">
+  <div class="card-title">我的客户登录地址</div>
+  <div style="font-size:13px; color:var(--ink-3); margin-bottom:6px">
+    把这条链接发给客户 —— 客户在这上面注册/登录，就会自动归到你名下。
+  </div>
+  <div class="blk"><code>{{ customer_login_url_full }}</code></div>
+  <div style="margin-top:8px">
+    <button type="button" class="btn btn-ghost btn-sm" id="cpLink">复制链接</button>
+    <a href="/agent/" class="btn btn-ghost btn-sm">回概览页</a>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-title">已开通的功能</div>
+  {% if agent_nav %}
+  <div style="display:flex; flex-wrap:wrap; gap:8px">
+    {% for n in agent_nav %}
+    <span style="background:var(--primary-soft); color:var(--primary); border-radius:6px;
+                 padding:4px 10px; font-size:13px">{{ n.label }}</span>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div style="color:var(--ink-3); font-size:13.5px">
+    当前没有开通任何功能模块，请联系总后台。
+  </div>
+  {% endif %}
+  <div style="color:var(--ink-3); font-size:12.5px; margin-top:10px">
+    功能由总后台分配。需要增减请联系总后台。
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">修改登录密码</div>
+  <form method="post" action="/agent/account/password">
+    <div class="form-row">
+      <label>原密码</label>
+      <input type="password" name="old_password" required>
+    </div>
+    <div class="form-row">
+      <label>新密码（至少 6 位）</label>
+      <input type="password" name="new_password" required minlength="6">
+    </div>
+    <div class="form-row">
+      <label>确认新密码</label>
+      <input type="password" name="new_password2" required minlength="6">
+    </div>
+    <button class="btn btn-primary" type="submit">保存新密码</button>
+  </form>
+</div>
+
+{% if customer_login_url %}
+<script>
+document.getElementById('cpLink') && document.getElementById('cpLink').addEventListener('click', function () {
+  var t = '{{ customer_login_url_full }}';
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(t).then(function(){ alert('已复制：\n' + t); },
+                                          function(){ window.prompt('手动复制：', t); });
+  } else { window.prompt('手动复制：', t); }
+});
+</script>
+{% endif %}
+{% endblock %}

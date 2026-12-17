@@ -1,0 +1,81 @@
+{% extends "admin/base.html" %}
+{% block title %}对话历史{% endblock %}
+{% block page_title %}对话历史{% endblock %}
+
+{% block head %}
+<style>
+  .two { display:grid; grid-template-columns:340px 1fr; gap:16px; align-items:start; }
+  @media (max-width:1000px) { .two { grid-template-columns:1fr; } }
+  .sess { display:block; padding:10px 12px; border:1px solid var(--line); border-radius:8px;
+          margin-bottom:8px; text-decoration:none; color:var(--ink); background:#fff; }
+  .sess:hover { border-color:var(--primary); }
+  .sess.on { border-color:var(--primary); background:var(--primary-soft); }
+  .sess b { display:block; font-size:13.5px; }
+  .sess span { color:var(--ink-3); font-size:12px; }
+  .msg { padding:9px 12px; border-radius:10px; margin-bottom:8px; max-width:80%;
+         font-size:13.5px; line-height:1.65; word-break:break-word; }
+  .msg-in  { background:#f1f5f9; color:var(--ink); }
+  .msg-out { background:var(--primary-soft); color:var(--ink); margin-left:auto; }
+  .msg-log { background:#fffbeb; color:#92400e; max-width:100%; }
+  .msg .who { display:block; font-size:11.5px; color:var(--ink-3); margin-bottom:3px; }
+  .msg-wrap { display:flex; flex-direction:column; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="two">
+  <div class="card">
+    <div class="card-title">直播会话（近 50 场）</div>
+    {% if sessions %}
+      {% for s in sessions %}
+      <a class="sess {% if sid and sid|string == s.id|string %}on{% endif %}"
+         href="/agent/dialogs?sid={{ s.id }}">
+        <b>房间 {{ s.room_id }}</b>
+        <span>
+          {{ s.started_at.strftime('%Y-%m-%d %H:%M') if s.started_at else '—' }}
+          · 弹幕 {{ s.barrage_count }} · 回复 {{ s.reply_count }}
+        </span>
+        <span>{% if s.closed_at %}已结束{% else %}<span class="tag tag-success">进行中</span>{% endif %}</span>
+      </a>
+      {% endfor %}
+    {% else %}
+      <div style="color:var(--ink-3); padding:16px 0; font-size:13.5px">
+        你名下客户还没有直播记录。
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-title">对话明细{% if msgs %}（{{ msgs|length }} 条）{% endif %}</div>
+    {% if msgs %}
+    <div class="msg-wrap">
+      {% for m in msgs %}
+        {% if m.direction == 'out' %}
+        <div class="msg msg-out">
+          <span class="who">AI 回复</span>{{ m.content }}
+        </div>
+        {% elif m.msg_type == 'barrage' %}
+        <div class="msg msg-in">
+          <span class="who">{{ m.user_nick or '观众' }}（弹幕）</span>{{ m.content }}
+        </div>
+        {% elif m.msg_type == 'gift' %}
+        <div class="msg msg-in">
+          <span class="who">礼物</span>{{ m.user_nick or '观众' }} 送出 ×{{ m.gift_count or 1 }} {{ m.content }}
+        </div>
+        {% else %}
+        <div class="msg msg-log">
+          <span class="who">{{ m.msg_type }}</span>{{ m.content }}
+        </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+    {% elif sid %}
+    <div style="color:var(--ink-3); padding:16px 0; font-size:13.5px">这场直播没有对话记录。</div>
+    {% else %}
+    <div style="color:var(--ink-3); padding:16px 0; font-size:13.5px">
+      左边选一场直播，这里显示该场的弹幕和 AI 回复明细。
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

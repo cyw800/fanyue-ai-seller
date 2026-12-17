@@ -1,0 +1,19 @@
+{% extends "admin/base.html" %}
+{% block title %}登录{% endblock %}
+{% block login_content %}
+<div class="login-card">
+    <h1>{{ APP_NAME }}</h1>
+    <p class="login-sub">AI 直播卖货机器人 · 管理后台</p>
+    {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+    <form method="post">
+        <label>账号
+            <input type="text" name="username" value="{{ username or '' }}" required autofocus
+                   placeholder="请输入账号">
+        </label>
+        <label>密码
+            <input type="password" name="password" required autocomplete="current-password">
+        </label>
+        <button type="submit" class="btn btn-primary btn-block">登 录</button>
+    </form>
+</div>
+{% endblock %}

@@ -1,0 +1,131 @@
+{% extends "admin/base.html" %}
+{% block title %}代理概览{% endblock %}
+{% block page_title %}代理概览{% endblock %}
+
+{% block head %}
+<style>
+  .kpis { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:16px; }
+  .kpi { flex:1 1 150px; background:var(--card); border:1px solid var(--line);
+         border-radius:var(--radius); padding:16px 18px; box-shadow:var(--shadow); }
+  .kpi b { display:block; font-size:26px; color:var(--primary);
+           font-variant-numeric:tabular-nums; line-height:1.25; }
+  .kpi span { color:var(--ink-3); font-size:12.5px; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:900px) { .two { grid-template-columns:1fr; } }
+  .mini { display:flex; justify-content:space-between; align-items:center;
+          padding:9px 0; border-bottom:1px dashed var(--line); font-size:13.5px; }
+  .mini:last-child { border-bottom:0; }
+  .mini .who { color:var(--ink); font-weight:600; }
+  .mini .meta { color:var(--ink-3); font-size:12.5px; }
+  .blk { background:#f8fafc; border:1px solid var(--line); border-radius:8px;
+         padding:10px 12px; margin-top:8px; word-break:break-all; font-size:13px; }
+  .blk code { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12.5px;
+              background:#eef2f7; padding:2px 6px; border-radius:4px; }
+</style>
+{% endblock %}
+
+{% block content %}
+
+{% if customer_login_url %}
+<div class="card">
+  <div class="card-title">我的客户登录地址</div>
+  <div style="font-size:13px; color:var(--ink-3); margin-bottom:6px">
+    把这条链接发给你的客户，客户在它上面注册/登录 → 自动归到你名下；客户在哪条链接激活设备，设备就归谁的。
+  </div>
+  <div class="blk"><code>{{ customer_login_url_full }}</code></div>
+  <div style="margin-top:8px">
+    <button type="button" class="btn btn-ghost btn-sm" id="cpLink">复制链接</button>
+  </div>
+</div>
+{% endif %}
+
+<div class="kpis">
+  <div class="kpi"><b>{{ stats.cust_count }}</b><span>我的客户</span></div>
+  <div class="kpi"><b>{{ stats.new_cust }}</b><span>近 7 天新增</span></div>
+  <div class="kpi"><b>{{ stats.dev_count }}</b><span>我的设备</span></div>
+  <div class="kpi"><b>{{ stats.bound_count }}</b><span>已绑定设备</span></div>
+  <div class="kpi"><b>¥{{ '%.2f'|format(stats.recharge_sum / 100) }}</b><span>客户累计充值</span></div>
+</div>
+
+{% if expiring %}
+<div class="card">
+  <div class="card-title">算力到期预警（30 天内）</div>
+  <div class="alert alert-info" style="margin-bottom:10px">
+    这些客户的算力快到期了，到期后设备会自动停播。提前提醒他们续期。
+  </div>
+  <table class="table">
+    <thead><tr><th>客户</th><th>手机号</th><th>到期时间</th><th>剩余</th><th>操作</th></tr></thead>
+    <tbody>
+      {% for c in expiring %}
+      <tr>
+        <td>{{ c.nickname or '—' }}</td>
+        <td>{{ c.phone }}</td>
+        <td>{{ c.compute_expires_at.strftime('%Y-%m-%d %H:%M') }}</td>
+        <td>
+          {% set _d = (c.compute_expires_at - now).days %}
+          {% if _d < 0 %}<span class="tag tag-offline">已过期</span>
+          {% elif _d <= 3 %}<span class="tag tag-pending">{{ _d }} 天</span>
+          {% else %}<span class="tag tag-active">{{ _d }} 天</span>{% endif %}
+        </td>
+        <td>
+          {% if 'customers' in agent_perms.modules %}
+          <a href="/agent/customers/{{ c.id }}" class="btn btn-ghost btn-sm">查看</a>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="two">
+  <div class="card">
+    <div class="card-title">最近新增客户</div>
+    {% if recent_customers %}
+      {% for c in recent_customers %}
+      <div class="mini">
+        <span class="who">{{ c.nickname or c.phone }}</span>
+        <span class="meta">
+          {{ c.phone }} · ¥{{ '%.2f'|format((c.balance_cents or 0) / 100) }}
+          {% if not c.is_active %} <span class="tag tag-offline">停用</span>{% endif %}
+        </span>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div style="color:var(--ink-3); padding:14px 0; font-size:13.5px">
+        还没有客户。把上面的客户登录地址发出去，客户注册后就会出现在这里。
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-title">最近设备</div>
+    {% if recent_devices %}
+      {% for d in recent_devices %}
+      <div class="mini">
+        <span class="who">{{ d.hardware_model or '设备' }} · {{ d.device_id }}</span>
+        <span class="meta">
+          {% if d.customer_id %}<span class="tag tag-active">已绑定</span>
+          {% else %}<span class="tag tag-pending">未绑定</span>{% endif %}
+        </span>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div style="color:var(--ink-3); padding:14px 0; font-size:13.5px">还没有设备。</div>
+    {% endif %}
+  </div>
+</div>
+
+{% if customer_login_url %}
+<script>
+document.getElementById('cpLink') && document.getElementById('cpLink').addEventListener('click', function () {
+  var t = '{{ customer_login_url_full }}';
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(t).then(function(){ alert('已复制：\n' + t); },
+                                          function(){ window.prompt('手动复制：', t); });
+  } else { window.prompt('手动复制：', t); }
+});
+</script>
+{% endif %}
+{% endblock %}

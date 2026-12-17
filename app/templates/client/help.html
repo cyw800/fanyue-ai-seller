@@ -1,0 +1,67 @@
+{% extends "client/base.html" %}
+{% block title %}使用手册{% endblock %}
+{% block crumb %}帮助{% endblock %}
+{% block content %}
+<style>
+.help-hub{max-width:720px;margin:8vh auto 0;text-align:center;padding:0 16px}
+.help-hub .hh-ico{font-size:52px;line-height:1}
+.help-hub h1{margin:18px 0 6px;font-size:26px}
+.help-hub .hh-sub{color:var(--text-2);font-size:15px;line-height:1.7;margin:0 0 26px}
+.help-hub .hh-btn{
+  display:inline-flex;align-items:center;gap:8px;padding:13px 28px;border:0;cursor:pointer;
+  border-radius:12px;font-size:15px;font-weight:600;color:#fff;font-family:inherit;
+  background:var(--primary-grad);box-shadow:0 6px 18px rgba(255,90,40,.32);transition:transform .15s,box-shadow .15s
+}
+.help-hub .hh-btn:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(255,90,40,.42)}
+.help-hub .hh-hint{margin-top:16px;font-size:12px;color:var(--text-3)}
+.help-chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:26px}
+.help-chips a{
+  display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;text-decoration:none;
+  font-size:13px;color:var(--text-2);background:#fff;border:1px solid var(--line);transition:all .15s
+}
+.help-chips a:hover{color:var(--primary-dark);border-color:var(--primary);background:var(--primary-light)}
+</style>
+<div class="help-hub">
+  <div class="hh-ico">📖</div>
+  <h1>使用手册</h1>
+  <p class="hh-sub">帮助中心已整合到<b>右下角 📖 帮助</b>按钮，点开即可查看 12 章完整使用手册。</p>
+  <button type="button" class="hh-btn" onclick="document.getElementById('fabHelp')&&document.getElementById('fabHelp').click()">📖 打开使用手册</button>
+  <div class="hh-chips" id="helpChips"></div>
+  <p class="hh-hint">也可在任意页面右下角点击 📖 帮助随时查看</p>
+</div>
+<script>
+(function () {
+  var list = [
+    ['⚡','1 快速上手','#ch-quickstart'],['🖥️','2 开播台','#ch-console'],
+    ['💬','3 直播话术配置','#ch-speech-config'],['🏠','4 直播间管理','#ch-rooms'],
+    ['🎤','5 声音复刻','#ch-voice'],['📱','6 设备管理','#ch-devices'],
+    ['📊','7 数据中心','#ch-data'],['🔔','8 消息中心','#ch-notification'],
+    ['🚫','9 黑名单管理','#ch-blocklist'],['📲','10 添加到桌面','#ch-pwa'],
+    ['📌','11 使用须知','#ch-notice'],['❓','12 常见问题','#ch-faq']
+  ];
+  var box = document.getElementById('helpChips');
+  list.forEach(function (it) {
+    var a = document.createElement('a');
+    a.href = '/client/help';
+    a.innerHTML = '<span>' + it[0] + '</span>' + it[1];
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      var fab = document.getElementById('fabHelp');
+      if (fab) fab.click();
+      setTimeout(function () {
+        // 若抽屉已开，跳转到对应章节
+        var target = document.querySelector('.help-drawer.open');
+        if (target) {
+          var s = document.getElementById(it[2].slice(1));
+          if (s) {
+            var sc = document.querySelector('.help-drawer .manual-content');
+            if (sc) { sc.scrollTop = s.offsetTop - sc.offsetTop - 24; }
+          }
+        }
+      }, 260);
+    });
+    box.appendChild(a);
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,142 @@
+{% extends "admin/base.html" %}
+{% block title %}模型定价{% endblock %}
+{% block page_title %}模型定价{% endblock %}
+{% block content %}
+<style>
+.pr-type-tabs { display: flex; gap: 6px; margin-bottom: 16px; }
+.pr-type-tabs a {
+  padding: 8px 16px; background: #1e293b; border: 1px solid #334155; border-radius: 8px;
+  color: #cbd5e1; text-decoration: none; font-size: 13px;
+}
+.pr-type-tabs a:hover { background: #334155; color: #fff; }
+.pr-type-tabs a.active {
+  background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+  border-color: #0ea5e9; color: #fff;
+}
+.pr-type-tabs .pr-count {
+  background: #0f172a; color: #94a3b8; padding: 1px 6px; border-radius: 10px;
+  font-size: 11px; margin-left: 4px;
+}
+.pr-type-tabs a.active .pr-count { background: rgba(255,255,255,0.2); color: #fff; }
+.pr-type-badge {
+  display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 600;
+}
+.pr-type-llm { background: #6366f1; color: #fff; }
+.pr-type-stt { background: #f59e0b; color: #fff; }
+.pr-type-tts { background: #10b981; color: #fff; }
+</style>
+
+<div class="page-head">
+    <div>
+        <h1>模型定价</h1>
+        <div class="desc">价格单位：分 / 1000 token（最小扣款 1 分）。LLM/STT/TTS 三类模型统一管理。</div>
+    </div>
+    <div class="page-head-actions">
+        <button type="button" id="btn-sync-pricing" class="btn btn-primary">
+            🔄 一键同步 AI 服务模型
+        </button>
+    </div>
+</div>
+
+<div class="pr-type-tabs">
+    <a href="/cyw800/pricing?type=all" class="{% if filter_type == 'all' %}active{% endif %}">
+        全部
+    </a>
+    <a href="/cyw800/pricing?type=llm" class="{% if filter_type == 'llm' %}active{% endif %}">
+        LLM 大模型 <span class="pr-count">{{ rows | selectattr('obj.provider_type', 'equalto', 'llm') | list | length }}</span>
+    </a>
+    <a href="/cyw800/pricing?type=stt" class="{% if filter_type == 'stt' %}active{% endif %}">
+        STT 语音识别 <span class="pr-count">{{ rows | selectattr('obj.provider_type', 'equalto', 'stt') | list | length }}</span>
+    </a>
+    <a href="/cyw800/pricing?type=tts" class="{% if filter_type == 'tts' %}active{% endif %}">
+        TTS 语音合成 <span class="pr-count">{{ rows | selectattr('obj.provider_type', 'equalto', 'tts') | list | length }}</span>
+    </a>
+</div>
+
+<div id="sync-banner" class="alert" style="display:none; margin-bottom:14px"></div>
+
+<div class="table-wrap">
+<table class="table">
+    <thead>
+        <tr>
+            <th>类型</th>
+            <th>模型</th>
+            <th>显示名</th>
+            <th>输入价 (分/1k)</th>
+            <th>输出价 (分/1k)</th>
+            <th>启用</th>
+            <th>来源</th>
+            <th>操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for r in rows %}
+        {% set p = r.obj %}
+        <tr>
+            <form method="post" action="/cyw800/pricing/{{ p.id }}">
+                <td><span class="pr-type-badge pr-type-{{ p.provider_type or 'llm' }}">{{ r.type_zh }}</span></td>
+                <td><code>{{ p.model_name }}</code></td>
+                <td>{{ p.display_name or '—' }}</td>
+                <td><input type="number" name="input_price_cents" value="{{ p.input_price_cents }}" min="0" style="width:80px; padding:5px 8px; border:1px solid var(--line); border-radius:6px;"> 分</td>
+                <td><input type="number" name="output_price_cents" value="{{ p.output_price_cents }}" min="0" style="width:80px; padding:5px 8px; border:1px solid var(--line); border-radius:6px;"> 分</td>
+                <td><label class="switch"><input type="checkbox" name="enabled" {% if p.enabled %}checked{% endif %}><span></span></label></td>
+                <td><span class="muted" style="font-size:12px">{{ p.note or '—' }}</span></td>
+                <td><button type="submit" class="btn btn-sm btn-primary">保存</button></td>
+            </form>
+        </tr>
+        {% endfor %}
+        {% if not rows %}
+        <tr><td colspan="8" class="muted" style="text-align:center; padding:24px">
+            还没有模型定价。点击右上「一键同步 AI 服务模型」可自动从 LLM/STT/TTS 服务商拉取已启用的模型。
+        </td></tr>
+        {% endif %}
+    </tbody>
+</table>
+</div>
+
+<script>
+(function () {
+    const btn = document.getElementById("btn-sync-pricing");
+    const banner = document.getElementById("sync-banner");
+    function showBanner(kind, text) {
+        banner.className = "alert alert-" + kind;
+        banner.textContent = text;
+        banner.style.display = "block";
+    }
+    if (!btn) return;
+    btn.addEventListener("click", async function () {
+        if (!confirm("确认把当前所有已启用的 LLM/STT/TTS 服务商的主用模型同步到定价表？\n\n- 已存在的模型（按 类型+model_name 唯一）会保留原价格\n- 新模型默认 0/0 元、未启用，请到本页编辑后再启用")) return;
+        btn.disabled = true; const old = btn.textContent; btn.textContent = "同步中…";
+        try {
+            const resp = await fetch("/cyw800/pricing/sync", {
+                method: "POST", headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({source: "manual", type: "all"})
+            });
+            const j = await resp.json();
+            if (!resp.ok || !j.ok) throw new Error(j.detail || ("HTTP " + resp.status));
+            const sum = j.summary || {};
+            const lines = [];
+            let totalAdd = 0, totalSkip = 0;
+            for (const k of ["llm", "stt", "tts"]) {
+                const s = sum[k];
+                if (!s) continue;
+                totalAdd += (s.added || []).length;
+                totalSkip += (s.skipped || []).length;
+                if ((s.added || []).length) {
+                    lines.push(k.toUpperCase() + " +" + s.added.length + "：" + s.added.join("、"));
+                }
+            }
+            const msg = "✅ 同步完成：新增 " + totalAdd + " 个模型（已存在跳过 " + totalSkip + " 个）"
+                + (lines.length ? "\n" + lines.join("\n") : "");
+            alert(msg);
+            showBanner("success", msg.replace(/\n/g, " · "));
+            setTimeout(function () { location.reload(); }, 1000);
+        } catch (e) {
+            showBanner("danger", "❌ 同步失败：" + e.message);
+        } finally {
+            btn.disabled = false; btn.textContent = old;
+        }
+    });
+})();
+</script>
+{% endblock %}
